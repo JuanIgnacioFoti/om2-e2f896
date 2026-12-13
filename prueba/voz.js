@@ -4,17 +4,18 @@
 export const NOMBRES = ['Do', 'Do#', 'Re', 'Re#', 'Mi', 'Fa', 'Fa#', 'Sol', 'Sol#', 'La', 'La#', 'Si'];
 
 const UMBRAL = 0.15;        // qué tan "limpia" tiene que ser la nota (más bajo = más exigente)
+const UMBRAL_FLOJO = 0.35;  // si no hay ninguna bien limpia, se acepta la mejor hasta acá (voz lejos del micrófono)
 const HZ_MIN = 75;
 const HZ_MAX = 1000;
-export const VOLUMEN_MIN = 0.008;
+export const VOLUMEN_MIN = 0.0015;
 
 /** Devuelve { hz, midi, volumen }. hz y midi son null si no hay una nota clara. */
-export function detectarNota(muestras, frecuenciaMuestreo) {
+export function detectarNota(muestras, frecuenciaMuestreo, volumenMin = VOLUMEN_MIN) {
   const ventana = muestras.length >> 1;
   let suma = 0;
   for (let i = 0; i < muestras.length; i++) suma += muestras[i] * muestras[i];
   const volumen = Math.sqrt(suma / muestras.length);
-  if (volumen < VOLUMEN_MIN) return { hz: null, midi: null, volumen };
+  if (volumen < volumenMin) return { hz: null, midi: null, volumen };
 
   const tauMin = Math.max(2, Math.floor(frecuenciaMuestreo / HZ_MAX));
   const tauMax = Math.min(ventana - 1, Math.ceil(frecuenciaMuestreo / HZ_MIN));
@@ -31,8 +32,11 @@ export function detectarNota(muestras, frecuenciaMuestreo) {
     d[tau] = acumulado > 0 ? (dif * tau) / acumulado : 1;
   }
 
+  let mejor = tauMin;
+  for (let tau = tauMin; tau < tauMax; tau++) if (d[tau] < d[mejor]) mejor = tau;
+  const corte = d[mejor] < UMBRAL ? UMBRAL : d[mejor] < UMBRAL_FLOJO ? d[mejor] + 0.02 : 0;
   for (let tau = tauMin; tau < tauMax; tau++) {
-    if (d[tau] >= UMBRAL) continue;
+    if (d[tau] >= corte) continue;
     while (tau + 1 < tauMax && d[tau + 1] < d[tau]) tau++;
     // Ajuste fino entre muestras (parábola).
     const a = d[tau - 1], b = d[tau], c = d[tau + 1];
@@ -57,6 +61,35 @@ export function puntosNota(midi, objetivo) {
   if (midi === null) return 0;
   const error = Math.abs(distancia(midi, objetivo));
   return Math.max(0, Math.min(1, (1.5 - error) / 1.0));
+}
+
+/**
+ * Puntaje de un canto ya grabado como serie [{ t, midi }]. Prueba distintos atrasos (parlante + aire + micrófono)
+ * y se queda con el mejor. Devuelve { puntos, atraso, conVoz, corrimiento }:
+ * conVoz = parte del tiempo en que se oyó una nota; corrimiento = semitonos de diferencia típica.
+ */
+export function evaluarCanto(serie, notas, atrasoMax = 0.4) {
+  let mejor = { puntos: 0, atraso: 0, conVoz: 0, corrimiento: 0 };
+  for (let k = 0; k * 0.02 <= atrasoMax + 1e-9; k++) {
+    const atraso = k * 0.02, errores = [];
+    let total = 0, puntos = 0, i = 0;
+    for (const { t, midi } of serie) {
+      const x = t - atraso;
+      while (i < notas.length && x >= notas[i].fin) i++;
+      if (i >= notas.length) break;
+      if (x < notas[i].inicio + 0.08) continue;     // el cambio de nota no cuenta
+      total++;
+      if (midi === null) continue;
+      puntos += puntosNota(midi, notas[i].midi);
+      errores.push(distancia(midi, notas[i].midi));
+    }
+    const p = total ? puntos / total : 0;
+    if (k === 0 || p > mejor.puntos + 1e-6) {
+      errores.sort((a, b) => a - b);
+      mejor = { puntos: p, atraso, conVoz: total ? errores.length / total : 0, corrimiento: errores[errores.length >> 1] ?? 0 };
+    }
+  }
+  return mejor;
 }
 
 export function nombreNota(midi) {

@@ -1,6 +1,6 @@
 import { FilesetResolver, PoseLandmarker } from './lib/vision_bundle.js';
 import { POSES, HUESOS, P, puntosPose, repartir, cuerpoEntero, palabra } from './baile.js';
-import { MELODIA, ACORDES, notasEnSegundos, detectarNota, puntosNota, nombreNota, VOLUMEN_MIN } from './voz.js';
+import { MELODIA, ACORDES, notasEnSegundos, detectarNota, evaluarCanto, nombreNota, VOLUMEN_MIN } from './voz.js';
 
 const $ = (id) => document.getElementById(id);
 const video = $('video'), lienzo = $('lienzo'), ctx = lienzo.getContext('2d');
@@ -13,9 +13,12 @@ const COLORES = ['#ffc94d', '#7fe0ff'];
 
 let detector = null, procesador = '', audio = null, mic = null, analizador = null, muestras = null, salida = null;
 let cuerpos = [null, null], nota = { midi: null, volumen: 0 };
-let hayCuadro = false, ultimoVideo = -1, marcas = [], demoras = [];
+let hayCuadro = false, imagenes = 0, ultimoVideo = -1, marcas = [], demoras = [];
 let dibujoExtra = null, alCuadro = null;
-let r = null;
+let volumenMin = VOLUMEN_MIN;            // se ajusta solo al ruido del lugar
+let pista = null, luz = 0, exposicion = 'automática', porSegundoAntes = 0;
+let soloCanto = false, r = null;
+const SIMULAR = url.has('simular');      // canta la compu, para probar sin nadie
 
 const esperar = (s) => new Promise((ok) => setTimeout(ok, s * 1000));
 const cartel = (t) => { $('cartel').textContent = t; };
@@ -48,14 +51,57 @@ async function abrirMicrofono(cancelarEco) {
   const flujo = await navigator.mediaDevices.getUserMedia({
     audio: { echoCancellation: cancelarEco, noiseSuppression: false, autoGainControl: false },
   });
-  const nodo = audio.createMediaStreamSource(flujo);
+  // Saca zumbidos graves (ventilador, heladera) que no son voz.
+  const nodo = audio.createBiquadFilter();
+  nodo.type = 'highpass';
+  nodo.frequency.value = 85;
+  audio.createMediaStreamSource(flujo).connect(nodo);
   nodo.connect(analizador);
   mic = { flujo, nodo };
 }
 
-async function arrancar() {
-  const boton = $('arrancar');
-  boton.disabled = true;
+/** Cuántas imágenes por segundo entrega la cámara de verdad, y qué tan clara se ve (0 a 255). */
+async function medirCamara(segundos) {
+  const antes = imagenes, t = performance.now();
+  await esperar(segundos);
+  const chico = document.createElement('canvas');
+  chico.width = 32; chico.height = 18;
+  const c = chico.getContext('2d', { willReadFrequently: true });
+  c.drawImage(video, 0, 0, 32, 18);
+  const d = c.getImageData(0, 0, 32, 18).data;
+  let s = 0;
+  for (let i = 0; i < d.length; i += 4) s += (d[i] + d[i + 1] + d[i + 2]) / 3;
+  luz = s / (d.length / 4);
+  return (imagenes - antes) / ((performance.now() - t) / 1000);
+}
+
+/**
+ * Con poca luz la cámara alarga la exposición y baja a 10 cuadros. Acá se le pide una exposición corta:
+ * se ve más oscuro, pero el baile se sigue bien. Al terminar vuelve a la automática (soltarCamara).
+ */
+async function ajustarCamara() {
+  if (!AVISA) return;
+  porSegundoAntes = await medirCamara(1.5);
+  const puede = pista.getCapabilities?.() ?? {};
+  if (porSegundoAntes >= 22 || !puede.exposureMode?.includes('manual') || !puede.exposureTime) return;
+  const { min, max } = puede.exposureTime;                 // en décimas de milisegundo
+  for (const ms of [30, 15]) {
+    const tiempo = Math.max(min, Math.min(max, ms * 10));
+    try { await pista.applyConstraints({ advanced: [{ exposureMode: 'manual', exposureTime: tiempo }] }); } catch { return; }
+    exposicion = `${ms} ms`;
+    await esperar(0.4);
+    if (await medirCamara(1.2) >= 22) return;
+  }
+}
+async function soltarCamara() {
+  if (exposicion === 'automática') return;
+  try { await pista.applyConstraints({ advanced: [{ exposureMode: 'continuous' }] }); } catch { /* ya está cerrada */ }
+}
+addEventListener('pagehide', soltarCamara);
+
+async function arrancar(ev) {
+  soloCanto = ev.currentTarget.id === 'solo-canto';
+  $('arrancar').disabled = $('solo-canto').disabled = true;
   try {
     if (!navigator.mediaDevices?.getUserMedia) throw new Error('Este navegador no deja usar la cámara. Abrilo en Safari o en Chrome.');
     // El audio se crea con el toque, si no el iPhone no lo deja sonar.
@@ -73,18 +119,21 @@ async function arrancar() {
     });
     video.srcObject = camara;
     await video.play();
+    pista = camara.getVideoTracks()[0];
+    esperarImagen();
     await abrirMicrofono(true);
     $('estado').textContent = 'Cargando el detector de cuerpos (unos 20 MB, la primera vez tarda)…';
     if (!detector) await cargarDetector();
+    $('estado').textContent = 'Ajustando la cámara a la luz…';
+    await ajustarCamara();
     navigator.wakeLock?.request('screen').catch(() => {});
     $('inicio').hidden = true;
     $('arriba').hidden = false;
-    esperarImagen();
     requestAnimationFrame(cuadro);
     await guion();
   } catch (e) {
     console.error(e);
-    boton.disabled = false;
+    $('arrancar').disabled = $('solo-canto').disabled = false;
     $('inicio').hidden = false;
     $('final').hidden = true;
     $('estado').textContent = e.name === 'NotAllowedError'
@@ -100,7 +149,7 @@ async function arrancar() {
 const AVISA = 'requestVideoFrameCallback' in HTMLVideoElement.prototype;
 function esperarImagen() {
   if (!AVISA) return;
-  video.requestVideoFrameCallback(() => { hayCuadro = true; esperarImagen(); });
+  video.requestVideoFrameCallback(() => { hayCuadro = true; imagenes++; esperarImagen(); });
 }
 
 function cuadro() {
@@ -123,13 +172,13 @@ function cuadro() {
     }
   }
   analizador.getFloatTimeDomainData(muestras);
-  nota = detectarNota(muestras, audio.sampleRate);
+  nota = detectarNota(muestras, audio.sampleRate, volumenMin);
   alCuadro?.();
   dibujar();
   const n = cuerpos.filter(Boolean).length;
   $('dato-personas').textContent = n === 1 ? '1 persona' : `${n} personas`;
   $('dato-cuadros').textContent = `${marcas.length} por segundo`;
-  $('dato-nota').textContent = nota.midi === null ? (nota.volumen < VOLUMEN_MIN ? 'silencio' : 'ruido') : nombreNota(nota.midi);
+  $('dato-nota').textContent = nota.midi === null ? (nota.volumen < volumenMin ? 'silencio' : 'ruido') : nombreNota(nota.midi);
 }
 
 function dibujar() {
@@ -275,23 +324,24 @@ async function bailar() {
 
 /** Mide cuánto acierta el micrófono contra la melodía. Devuelve de 0 a 1. */
 async function escuchar(notas, inicio, mostrar) {
-  let total = 0, puntos = 0, volumenes = [];
+  const serie = [], volumenes = [];
   alCuadro = () => {
     const t = audio.currentTime - inicio;
     const i = notas.findIndex((n) => t >= n.inicio && t < n.fin);
     mostrar?.(t, i);
-    if (i < 0 || t - notas[i].inicio < 0.12) return;
-    total++;
-    puntos += puntosNota(nota.midi, notas[i].midi);
+    if (t < 0) return;
+    serie.push({ t, midi: nota.midi });
     volumenes.push(nota.volumen);
   };
-  await esperar(inicio - audio.currentTime + notas.at(-1).fin + 0.2);
+  await esperar(inicio - audio.currentTime + notas.at(-1).fin + 0.5);
   alCuadro = null;
-  return { puntos: total ? puntos / total : 0, volumen: promedio(volumenes) };
+  volumenes.sort((a, b) => a - b);
+  return { ...evaluarCanto(serie, notas), volumen: volumenes[volumenes.length >> 1] ?? 0 };
 }
 
 async function callarse(cancelarEco) {
   await abrirMicrofono(cancelarEco);
+  volumenMin = VOLUMEN_MIN;
   await esperar(0.6);
   // Los primeros 4 compases, con la melodía sonando fuerte: el peor caso.
   const notas = notasEnSegundos(MELODIA.slice(0, 11), BPM);
@@ -301,12 +351,23 @@ async function callarse(cancelarEco) {
   return escuchar(notas, inicio);
 }
 
+/** Voz de mentira: una octava abajo, bajita, un poco desafinada y con 0,15 s de atraso. */
+function simularVoz(notas, inicio) {
+  const normal = salida, g = audio.createGain();
+  g.gain.value = 0.02;
+  g.connect(analizador);
+  salida = g;
+  notas.forEach((n) => tocarNota(n.midi - 12 + 0.3, inicio + n.inicio + 0.15, n.fin - n.inicio, 1, 'sawtooth'));
+  salida = normal;
+}
+
 async function cantar() {
   const notas = notasEnSegundos(MELODIA, BPM);
   const inicio = audio.currentTime + 4 * TIEMPO + 0.2;
   for (let t = 0; t < 4; t++) golpe(inicio - (4 - t) * TIEMPO, t % 2 === 0);
   tocarNota(MELODIA[0][0], inicio - 4 * TIEMPO, TIEMPO * 1.8, 0.3);   // la nota para arrancar
   acompanamiento(inicio, 8);
+  if (SIMULAR) simularVoz(notas, inicio);
   const renglones = [[0, 6], [6, 11], [11, 20], [20, 26]];
   let puesto = -1;
   const traza = [];
@@ -351,18 +412,20 @@ async function guion() {
   r = { cuadros: 0, conUno: 0, conDos: 0, enteros: 0 };
   demoras = [];
   const t0 = performance.now();
-  await cuentaAtras(ESPERA, 'Aléjense hasta que se vean enteros:');
+  if (!soloCanto) await cuentaAtras(ESPERA, 'Aléjense hasta que se vean enteros:');
   r.cuadros = r.conUno = r.conDos = r.enteros = 0;
   const t1 = performance.now();
-  await bailar();
-  cartel('¡Bien! Ahora nadie hable ni cante');
+  if (!soloCanto) await bailar();
+  cartel(soloCanto ? 'Primero, nadie hable ni cante' : '¡Bien! Ahora nadie hable ni cante');
   await esperar(2.5);
   cartel('Shhh…');
   r.ecoCon = await callarse(true);
   r.ecoSin = await callarse(false);
-  // Para cantar se queda con el modo que dio menos puntos de regalo.
-  r.cancelarEco = r.ecoCon.puntos <= r.ecoSin.puntos;
+  // La cancelación de eco se come parte de la voz: se usa solo si el parlante regala puntos.
+  r.cancelarEco = r.ecoSin.puntos > 0.15 && r.ecoCon.puntos < r.ecoSin.puntos - 0.05;
   await abrirMicrofono(r.cancelarEco);
+  // Cuenta como voz lo que suena más fuerte que la música que se cuela.
+  volumenMin = Math.max(VOLUMEN_MIN, Math.min(0.02, (r.cancelarEco ? r.ecoCon : r.ecoSin).volumen * 1.4));
   await cuentaAtras(Math.min(ESPERA, 5), 'Ahora sí, canten Jingle Bells:');
   r.canto = await cantar();
   r.porSegundo = r.cuadros / ((performance.now() - t1) / 1000);
@@ -377,23 +440,28 @@ async function guion() {
 function mostrarFinal() {
   const f = r;
   r = null;
+  soltarCamara();
   const uno = f.conUno / f.cuadros || 0, dos = f.conDos / f.cuadros || 0, enteros = f.enteros / (f.conUno || 1);
-  const eco = Math.min(f.ecoCon.puntos, f.ecoSin.puntos), canto = f.canto.puntos;
+  const eco = (f.cancelarEco ? f.ecoCon : f.ecoSin).puntos, canto = f.canto.puntos;
   const v = [];
   v.push(f.porSegundo >= 20 ? '✅ El detector va fluido.' : f.porSegundo >= 12 ? '🟡 El detector va justo, pero se puede jugar.' : '❌ El detector va lento en este aparato.');
   v.push(dos > 0.8 ? '✅ Los vio a los dos casi todo el tiempo.' : dos > 0.4 ? '🟡 A uno de los dos lo perdió seguido.' : uno > 0.8 ? '🟡 Vio bien a una sola persona.' : '❌ Le costó ver a alguien.');
   if (enteros < 0.6) v.push('🟡 No se los veía de cuerpo entero: más lejos o con más ángulo.');
-  f.baile.forEach((b, i) => { if (b !== null) v.push(`💃 Baile, ${i ? 'derecha' : 'izquierda'}: ${b} %`); });
+  f.baile?.forEach((b, i) => { if (b !== null) v.push(`💃 Baile, ${i ? 'derecha' : 'izquierda'}: ${b} %`); });
   v.push(eco < 0.15 ? '✅ El parlante no engaña al micrófono.' : eco < 0.35 ? '🟡 El parlante engaña un poco al micrófono.' : '❌ El micrófono confunde el parlante con la voz: harían falta auriculares.');
+  if (f.canto.conVoz < 0.4) v.push('🟡 La voz llegó muy bajita: más cerca del micrófono.');
+  else if (canto < 0.5 && Math.abs(f.canto.corrimiento) > 0.8) v.push(`🎵 Cantaste parejo pero ${f.canto.corrimiento > 0 ? 'más agudo' : 'más grave'} que la música.`);
   v.push(canto - eco > 0.35 ? `✅ Escuchó bien el canto: ${porciento(canto)} %` : `🟡 El canto casi no se distingue: ${porciento(canto)} %`);
   $('veredictos').replaceChildren(...v.map((t) => Object.assign(document.createElement('li'), { textContent: t })));
   const datos = {
     aparato: ES_CELU ? 'celu' : 'compu', navegador: navigator.userAgent.replace(/^Mozilla\/5\.0 /, ''),
     camara: `${video.videoWidth}x${video.videoHeight}`, pantalla: `${innerWidth}x${innerHeight}`,
+    camaraPorSegundo: +porSegundoAntes.toFixed(1), exposicion, luz: Math.round(luz),
     detector: `${MODELO} ${procesador}`, porSegundo: +f.porSegundo.toFixed(1), demoraMs: Math.round(f.demora),
-    unaPersona: porciento(uno), dosPersonas: porciento(dos), cuerpoEntero: porciento(enteros), baile: f.baile,
+    unaPersona: porciento(uno), dosPersonas: porciento(dos), cuerpoEntero: porciento(enteros), baile: f.baile ?? 'no',
     regaloConCancelacion: porciento(f.ecoCon.puntos), regaloSinCancelacion: porciento(f.ecoSin.puntos),
-    volumenParlante: +f.ecoSin.volumen.toFixed(3), canto: porciento(canto), volumenCanto: +f.canto.volumen.toFixed(3),
+    volumenParlante: +f.ecoSin.volumen.toFixed(4), canto: porciento(canto), volumenCanto: +f.canto.volumen.toFixed(4),
+    volumenMinimo: +volumenMin.toFixed(4), conVoz: porciento(f.canto.conVoz), corrimiento: +f.canto.corrimiento.toFixed(1), atrasoMs: Math.round(f.canto.atraso * 1000),
     cancelarEco: f.cancelarEco, musica: 'sin contestar',
   };
   const escribir = () => { $('crudo').textContent = Object.entries(datos).map(([k, x]) => `${k}: ${x}`).join('\n'); };
@@ -413,6 +481,6 @@ function mostrarFinal() {
   };
 }
 
-$('arrancar').onclick = arrancar;
-$('otra').onclick = () => { $('final').hidden = true; guion().catch((e) => { console.error(e); cartel('Se trabó. Recargá la página.'); }); };
+$('arrancar').onclick = $('solo-canto').onclick = arrancar;
+$('otra').onclick = () => { $('final').hidden = true; ajustarCamara().then(guion).catch((e) => { console.error(e); cartel('Se trabó. Recargá la página.'); }); };
 window.__estado = () => ({ cuerpos, nota, procesador, porSegundo: marcas.length });
