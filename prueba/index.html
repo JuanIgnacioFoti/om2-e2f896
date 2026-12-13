@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="es-UY">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>Prueba de cámara y micrófono</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<video id="video" playsinline muted autoplay></video>
+<canvas id="lienzo"></canvas>
+
+<div id="arriba" hidden>
+  <span id="dato-personas"></span>
+  <span id="dato-cuadros"></span>
+  <span id="dato-nota"></span>
+</div>
+<div id="cartel" aria-live="polite"></div>
+<div id="letra"></div>
+
+<main id="inicio" class="panel">
+  <h1>Prueba de cámara y micrófono</h1>
+  <p>Dura un minuto y medio. Apoyá la compu, o el celu acostado, a la altura del pecho. Subí el volumen y alejate unos dos metros.</p>
+  <ol>
+    <li><b>Bailar:</b> copiar 8 poses. Mejor si son dos.</li>
+    <li><b>Callarse:</b> suena música y nadie canta.</li>
+    <li><b>Cantar:</b> el estribillo de Jingle Bells.</li>
+  </ol>
+  <button id="arrancar">Arrancar</button>
+  <p id="estado" class="chico">La cámara y el micrófono se usan solo acá: no se graba ni se manda nada.</p>
+</main>
+
+<section id="final" class="panel" hidden>
+  <h1>Listo</h1>
+  <ul id="veredictos"></ul>
+  <p>¿La música se escuchó fuerte?</p>
+  <div class="fila" id="volumen">
+    <button data-v="fuerte" class="suave">Sí, fuerte</button>
+    <button data-v="bajita" class="suave">No, bajita</button>
+  </div>
+  <div class="fila">
+    <button id="copiar">Copiar resultado</button>
+    <button id="otra" class="suave">Otra vez</button>
+  </div>
+  <pre id="crudo"></pre>
+</section>
+<script type="module" src="prueba.js"></script>
+</body>
+</html>
