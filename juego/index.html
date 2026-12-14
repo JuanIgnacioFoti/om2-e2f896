@@ -7,9 +7,10 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#1a1436">
-<title>Las suplentes</title>
+<title>Tour en problemas</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="estilo.css">
+<link rel="stylesheet" href="gira/gira.css">
 <script type="importmap">{ "imports": { "three": "../comun/lib/three.module.js", "three/addons/": "../comun/lib/jsm/" } }</script>
 </head>
 <body>
@@ -28,35 +29,61 @@
 <button id="salir" class="suave" hidden>Salir</button>
 
 <main id="titulo" class="pantalla abajo">
-  <h1>Las suplentes</h1>
-  <p>Taylor y Olivia no pueden cantar. Ustedes sí.</p>
-  <button id="empezar" disabled>Cargando…</button>
+  <h1>Tour en problemas</h1>
+  <p id="lema">Taylor y Olivia se quedaron sin voz. Les toca a ustedes.</p>
+  <div class="opciones" id="entrar">
+    <button id="ir-gira" disabled><b>La gira</b><small id="sub-gira">Cargando…</small></button>
+    <button id="ir-libre" disabled><b>Show libre</b><small>Elegí la canción y buscá el récord</small></button>
+  </div>
 </main>
 
-<section id="historia" class="pantalla abajo" hidden>
-  <p id="relato"></p>
-  <div class="fila"><button id="seguir">Seguir</button><button id="saltear" class="suave">Saltear</button></div>
+<section id="gira" class="pantalla" hidden>
+  <h2>La gira de Navidad</h2>
+  <ol id="fechas"></ol>
+  <div class="fila"><button id="ver-fin" hidden>Ver el álbum</button><button class="suave volver">Volver al inicio</button></div>
+</section>
+
+<section id="chat" class="celular" hidden>
+  <header><div><b id="titulo-chat"></b><small>Taylor, Olivia, El mánager, ustedes</small></div><span id="saltear-chat"></span></header>
+  <div id="mensajes"></div>
+  <footer id="pie-chat"></footer>
+</section>
+
+<section id="previa" class="pantalla abajo" hidden>
+  <h2 id="previa-titulo"></h2>
+  <p id="previa-objetivo"></p>
+  <div class="hueco"></div>
+  <button id="subir" class="grande">¡Al escenario!</button>
 </section>
 
 <section id="elegir" class="pantalla" hidden>
-  <h2>¿Qué show hacemos?</h2>
+  <h2>Canción</h2>
+  <div class="opciones" id="cancion"></div>
+  <h2>¿Qué hacen?</h2>
   <div class="opciones" id="modo">
     <button data-v="show"><b>Show completo</b><small>Una canta, la otra baila, y cambian</small></button>
     <button data-v="canto"><b>Solo karaoke</b><small>Cantan por turnos</small></button>
     <button data-v="baile"><b>Solo baile</b><small>Las dos a la vez</small></button>
   </div>
+  <h2>Lugar</h2>
+  <div class="opciones chicas" id="decorado"></div>
+  <h2>¿Quiénes?</h2>
+  <div class="hueco"></div>
+  <p id="records"></p>
+  <button id="alescenario" class="grande">¡Al escenario!</button>
+  <div class="fila"><button class="suave volver">Volver al inicio</button></div>
+</section>
+
+<!-- Se muestra en «previa» o en «elegir», según por dónde se entre. -->
+<div id="quienes">
   <div class="opciones chicas" id="jugadores">
     <button data-v="2"><b>De a dos</b></button>
     <button data-v="1"><b>Solo yo</b></button>
   </div>
   <div class="linea"><span id="lados"></span><button id="cambiar" class="suave">Cambiar</button></div>
-  <label class="linea"><span>Tengo auriculares puestos</span><input type="checkbox" id="auriculares"></label>
-  <h2>Canción</h2>
-  <div class="opciones" id="cancion"></div>
-  <p id="records"></p>
-  <button id="alescenario">¡Al escenario!</button>
+  <label class="linea" id="con-auriculares"><span>Tengo auriculares puestos</span><input type="checkbox" id="auriculares"></label>
   <p id="estado" class="chico">La cámara y el micrófono se usan solo acá: no se graba ni se manda nada.</p>
-</section>
+</div>
 
 <section id="final" class="pantalla" hidden>
   <h2 id="titular"></h2>
@@ -66,12 +93,20 @@
   <div id="fotos"></div>
   <p id="top" class="chico"></p>
   <div class="fila">
+    <button id="menu">Elegir otra</button>
     <button id="otra">Otra vez</button>
-    <button id="menu" class="suave">Cambiar de show</button>
     <button id="guardar" class="suave">Guardar fotos</button>
   </div>
   <p class="chico">También pueden levantar los brazos dos segundos para ir de nuevo.</p>
   <p class="chico" id="datos"></p>
+</section>
+
+<section id="fin" class="pantalla" hidden>
+  <h2>Las titulares</h2>
+  <p>Cuatro fechas, dos pelucas y ninguna devolución (casi). La gira terminó, pero el escenario sigue abierto.</p>
+  <div id="album"></div>
+  <p id="total-gira"></p>
+  <div class="fila"><button id="fin-libre">Ir al show libre</button><button id="fin-gira" class="suave">Volver a la gira</button></div>
 </section>
 <script type="module" src="juego.js"></script>
 </body>

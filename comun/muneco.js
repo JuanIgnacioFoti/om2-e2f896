@@ -45,6 +45,7 @@ export class Muneco {
     this.rapidez = 13;
     this.corrida = 0;                              // peluca: 0 = en su lugar, 1 = por caerse
     this.corridaVista = 0;
+    this.viento = 0;                               // 0 a 1: hamaca el pelo y la peluca
     this.cuerpo = { inclina: 0, lado: 0, alto: 0 };
     this.cuerpoMeta = { inclina: 0, lado: 0, alto: 0 };
     this.gestos = { parpadeo: 0, cerrada: 0, redonda: 0, triste: 0, preocupada: 0 };
@@ -52,6 +53,9 @@ export class Muneco {
     this.proximo = 1 + Math.random() * 3;
     this.pelo = { x: 0, z: 0, vx: 0, vz: 0, antes: 0 };
   }
+
+  /** Muestra la peluca, o el pelo propio que hay debajo. */
+  conPeluca(si) { this.raiz.traverse((o) => { if (/_pelo$/.test(o.name)) o.visible = si; }); }
 
   conMicrofono(si) { this.microfono.forEach((o) => { o.visible = si; }); }
 
@@ -138,14 +142,15 @@ export class Muneco {
   }
 
   #peluca(dt, cabeza, ladeo, x) {
-    this.corridaVista += (this.corrida - this.corridaVista) * (1 - Math.exp(-dt * 4));
+    const v = this.viento, t = performance.now() / 1000, rafaga = v * (.6 + .4 * Math.sin(t * .9)) * (.7 + .3 * Math.sin(t * 5.3));
+    this.corridaVista += (Math.min(1, this.corrida + rafaga * .35) - this.corridaVista) * (1 - Math.exp(-dt * 4));
     const k = this.corridaVista;
     const q = cabeza.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-.16 * k, .25 * k, -.62 * k)));
     this.#orientar('peluca', q);
     // Las puntas se hamacan solas y siempre caen para abajo.
     const p = this.pelo, ahora = x + ladeo * .3, vel = dt ? limitar((ahora - p.antes) / dt, -2, 2) : 0, paso = Math.min(dt, .033);
     p.antes = ahora;
-    p.vz += (-p.z * 90 - p.vz * 7 - vel * 26) * paso;
+    p.vz += (-p.z * 90 - p.vz * 7 - vel * 26 - rafaga * 34) * paso;
     p.z = limitar(p.z + p.vz * paso, -.5, .5);
     p.vx += (-p.x * 90 - p.vx * 7 + Math.abs(vel) * 5) * paso;
     p.x = limitar(p.x + p.vx * paso, -.3, .3);

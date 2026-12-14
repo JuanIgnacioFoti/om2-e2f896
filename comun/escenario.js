@@ -1,9 +1,10 @@
-// El estadio: escenario, pantalla gigante con la cámara, arbolitos, luces, nieve y público.
+// El escenario: tarima, pantalla gigante con la cámara, luces, nieve y público. Lo de alrededor lo pone cada decorado.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { Muneco } from './muneco.js';
 import { HUESOS } from './baile.js';
+import { DECORADOS } from './decorados/todos.js';
 
 const COLORES = ['#ff4d4d', '#ffc94d', '#4dff9a', '#5fb8ff', '#ff7ad9'];
 const ANCHO_PANTALLA = 2.92, ALTO_PANTALLA = 1.6425;
@@ -40,10 +41,10 @@ export class Escenario {
     this.#piso();
     this.#pantalla();
     this.#focos();
-    [[-3.1, -1.5, 1], [3.1, -1.5, 1.08], [-4.5, -2.9, 1.5], [4.6, -2.9, 1.4], [-2.6, -3.4, 1.3], [2.6, -3.5, 1.35]].forEach((a) => this.#arbol(...a));
     this.#nieve();
     this.#publico();
     this.#confeti();
+    this.ponerDecorado('estadio');
     addEventListener('resize', () => this.medida());
   }
 
@@ -73,6 +74,13 @@ export class Escenario {
     this.camara.updateProjectionMatrix();
     this.lejos = Math.max(6, 3.1 / a + 1);
     this.mira = .82;
+    this.encuadrar(...(this.corrimiento ?? [0, 0]));
+  }
+
+  /** Corre la imagen para dejar lugar a un panel: x = a la izquierda, y = para arriba (en pixeles). */
+  encuadrar(x, y) {
+    this.corrimiento = [x, y];
+    if (x || y) this.camara.setViewOffset(innerWidth, innerHeight, x, y, innerWidth, innerHeight); else this.camara.clearViewOffset();
   }
 
   // ---------- Armado ----------
@@ -85,7 +93,7 @@ export class Escenario {
       this.escena.add(l, l.target);
       return l;
     };
-    const k = foco('#ffe6cc', 13.5, 1.2, 3.6, 4.2, .5);
+    const k = this.frente = foco('#ffe6cc', 13.5, 1.2, 3.6, 4.2, .5);
     if (!this.liviano) {
       k.castShadow = true;
       k.shadow.mapSize.setScalar(2048);
@@ -119,6 +127,7 @@ export class Escenario {
     n.rotation.x = -Math.PI / 2;
     n.position.y = -.5;
     p.receiveShadow = n.receiveShadow = true;
+    this.tarima = p.material; this.suelo = n.material;
     this.escena.add(p, n);
   }
 
@@ -136,7 +145,7 @@ export class Escenario {
     this.escena.add(g);
     this.grupoPantalla = g;
     this.tinta = new THREE.Color();
-    this.cartel('LAS SUPLENTES');
+    this.cartel('TOUR EN', 'PROBLEMAS');
   }
 
   /** Escribe algo en la pantalla gigante (cuando no muestra la cámara). */
@@ -198,37 +207,48 @@ export class Escenario {
   #focos() {
     this.foquitos = [];
     const geo = new THREE.SphereGeometry(1, 10, 8);
-    const poner = (puntos, radio) => puntos.forEach((p, i) => {
+    this.geoFoco = geo;
+    const n = this.liviano ? 22 : 36;
+    this.#ponerFocos(this.escena, Array.from({ length: n }, (_, i) => { const a = Math.PI * (i + .5) / n; return new THREE.Vector3(Math.cos(a) * 2.2, -.04, Math.sin(a) * 2.2); }), .034);
+  }
+
+  #ponerFocos(donde, puntos, radio) {
+    puntos.forEach((p, i) => {
       const color = new THREE.Color(COLORES[i % 5]);
       const m = new THREE.MeshBasicMaterial({ color, toneMapped: false });
-      const f = new THREE.Mesh(geo, m);
+      const f = new THREE.Mesh(this.geoFoco, m);
       f.position.copy(p); f.scale.setScalar(radio);
       const h = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.punto, color, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
       h.position.copy(p); h.scale.setScalar(radio * 9);
-      this.escena.add(f, h);
-      this.foquitos.push({ m, h: h.material, color: color.clone(), i });
+      donde.add(f, h);
+      this.foquitos.push({ m, h: h.material, color: color.clone(), i, donde });
     });
-    const n = this.liviano ? 22 : 36;
-    poner(Array.from({ length: n }, (_, i) => { const a = Math.PI * (i + .5) / n; return new THREE.Vector3(Math.cos(a) * 2.2, -.04, Math.sin(a) * 2.2); }), .034);
-    for (const s of [-1, 1]) poner(Array.from({ length: 9 }, (_, i) => { const t = i / 8; return new THREE.Vector3(s * (1.6 + t * 3), 2.75 + t * .2 - Math.sin(t * Math.PI) * .42, -1.8); }), .045);
   }
 
-  #arbol(x, z, e) {
-    const g = new THREE.Group();
-    this.verde ??= new THREE.MeshStandardMaterial({ color: '#1f6b4f', roughness: .8 });
-    this.blanco ??= new THREE.MeshStandardMaterial({ color: '#f1f5ff', roughness: .9 });
-    for (let k = 0; k < 4; k++) {
-      const r = .62 - k * .13, y = .48 + k * .36;
-      const c = new THREE.Mesh(new THREE.ConeGeometry(r, .62, 20), this.verde), n = new THREE.Mesh(new THREE.ConeGeometry(r * .62, .40, 20), this.blanco);
-      c.position.y = y; n.position.y = y + .125;
-      g.add(c, n);
+  /** Cambia el lugar del show: 'estadio', 'playa', 'tele' o 'nochebuena' (ver decorados/todos.js). */
+  ponerDecorado(id) {
+    const d = DECORADOS[id] ?? DECORADOS.estadio;
+    if (this.decorado === d) return;
+    const viejo = this.grupoDecorado;
+    if (viejo) {
+      this.foquitos = this.foquitos.filter((f) => f.donde !== viejo);
+      viejo.traverse((o) => {
+        if (o.geometry && o.geometry !== this.geoFoco && !o.isSprite) o.geometry.dispose();
+        for (const m of [o.material ?? []].flat()) { if (m.map && m.map !== this.punto) m.map.dispose(); m.dispose(); }
+      });
+      viejo.removeFromParent();
     }
-    const s = new THREE.Mesh(new THREE.OctahedronGeometry(.10), new THREE.MeshBasicMaterial({ color: '#ffd766', toneMapped: false }));
-    s.position.y = 1.98;
-    g.add(s);
-    g.position.set(x, -.5, z);
-    g.scale.setScalar(e);
+    this.decorado = d;
+    const g = this.grupoDecorado = new THREE.Group();
     this.escena.add(g);
+    this.escena.background.set(d.cielo);
+    this.escena.fog.color.set(d.cielo);
+    [this.escena.fog.near, this.escena.fog.far] = d.niebla;
+    this.suelo.color.set(d.suelo);
+    this.tarima.color.set(d.tarima);
+    this.frente.color.set(d.luz);
+    this.copitos.visible = d.nieve;
+    d.armar(g, { liviano: this.liviano, punto: this.punto, focos: (puntos, radio) => this.#ponerFocos(g, puntos, radio) });
   }
 
   #nieve() {
@@ -237,6 +257,7 @@ export class Escenario {
     this.geoNieve = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(p, 3));
     const pts = new THREE.Points(this.geoNieve, new THREE.PointsMaterial({ map: this.punto, size: .06, transparent: true, depthWrite: false, opacity: .9 }));
     pts.frustumCulled = false;
+    this.copitos = pts;
     this.escena.add(pts);
   }
 
@@ -315,6 +336,7 @@ export class Escenario {
       h.rotation.x = -.25 + Math.sin(pulso * Math.PI / 8 + i) * .2;
       h.material.opacity = .04 + .11 * a * (.5 + .5 * beat);
     });
+    this.decorado.cuadro?.({ t, dt, pulso, animo: a });
     // Público: contento salta y agita las varitas; enojado se queda quieto y niega con la cabeza.
     const o = this.muestra, feliz = Math.max(0, (a - .3) / .7), enojo = Math.max(0, (.35 - a) / .35);
     this.lugares.forEach((l, i) => {

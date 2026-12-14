@@ -6,33 +6,41 @@ import { PuntajeCanto, PuntajeBaile, estrellas } from '../comun/puntaje.js';
 import { P, POSES, pose, puntosPose, brazos, palabra } from '../comun/baile.js';
 import { CamaraSimulada, vozSimulada } from './simulador.js';
 import { Hud } from './hud.js';
-import { jingle } from './jingle.js';
+import { TEMAS } from './temas/todos.js';
+import { DECORADOS } from '../comun/decorados/todos.js';
+import { FECHAS } from './gira/guion.js';
+import { progreso, proxima, terminada, abierta, lugares, anotar } from './gira/progreso.js';
+import { chatear } from './gira/chat.js';
 
 const $ = (id) => document.getElementById(id);
 const url = new URLSearchParams(location.search);
 const AUTO = url.has('auto') ? Number(url.get('auto') || .9) : null;
-const NOMBRE = { ella: 'Taylor', el: 'Olivia' };
-const CANCIONES = [jingle];
+const CANCIONES = TEMAS;
+const cancionDe = (id) => CANCIONES.find((x) => x.id === id) ?? CANCIONES[0];
+const mayuscula = (t) => t[0].toUpperCase() + t.slice(1);
 const limitar = (x, a, b) => Math.max(a, Math.min(b, x));
 const esperar = (s) => new Promise((ok) => setTimeout(ok, s * 1000));
 const uno = (l) => l[Math.floor(Math.random() * l.length)];
 
 const BIEN = ['¡Es el mejor show de mi vida!', '¡Taylooor, te amo!', '¡Oliviaaa!', '¡Cantan mejor que en el disco!', 'Estoy llorando', '¡Otra, otra!', '¡Qué peinados!', 'Le voy a contar a mis nietos', '¡Vale cada peso de la entrada!'];
 const MAL = ['¡Buuu!', 'Estas no son Taylor y Olivia', '¿Esa peluca es de cotillón?', 'Quiero que me devuelvan la plata', '¡Que canten de verdad!', 'Olivia tiene barba, ¿o me parece?', 'Mi tía canta mejor en Navidad', '¿Y si llamamos a seguridad?'];
-const HISTORIA = [
-  ['Nochebuena. El estadio está repleto: por primera vez, Taylor y Olivia van a cantar juntas.', 'SHOW DE NAVIDAD'],
-  ['Una hora antes, prueban el pan dulce. Recién salido del horno. A lo bestia.', 'CAMARÍN'],
-  ['Llagas. Las dos. No pueden decir ni «hola».', 'S.O.S.'],
-  ['El mánager, desesperado, mira alrededor. Y los ve a ustedes.', '¿…USTEDES?'],
-  ['Un vestido, una peluca y a rezar. Si el público no se da cuenta, salvan la Navidad.', 'LAS SUPLENTES'],
-];
+// En la última fecha van sin disfraz: ahí el público ya los quiere, salga como salga.
+const BIEN_FINAL = ['¡Aguanten las suplentes!', '¡Son mejores que las de verdad!', '¡No se vayan nunca!', '¡Ese vestido lo quiero!', '¡Mirá esa barba, qué estrella!', '¡Feliz Navidad!', 'Estoy llorando otra vez'];
+const MAL_FINAL = ['¡Vamos que se puede!', '¡No importa, sigan!', '¡Los queremos igual!', '¡Ánimo, suplentes!', '¡Respiren con la panza!'];
+const TITULARES = ['Los sacaron del escenario a las risas', 'Seguridad los está buscando', 'La señora de la fila 3 sospecha algo',
+  'Casi nadie se dio cuenta', '¡Convencieron a todo el estadio!', '¡Ni Taylor y Olivia lo hacían así!'];
+const TITULARES_FINAL = ['El público los abrazó igual', 'Desafinaron con el corazón', 'Los aplaudieron de pie', '¡Se ganaron al estadio!', '¡Ya son titulares!', '¡Un show para contarles a los nietos!'];
 
 // ---------- Lo que queda guardado en el aparato ----------
 
 const leer = (k, x) => { try { return JSON.parse(localStorage.getItem(k)) ?? x; } catch { return x; } };
 const guardar = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* modo privado */ } };
-const op = { modo: 'show', jugadores: 2, alReves: false, auriculares: false, cancion: jingle.id, ...leer('opciones', {}) };
-const claveRecord = () => `${op.cancion}|${op.modo}|${op.jugadores}`;
+const op = { modo: 'show', jugadores: 2, alReves: false, auriculares: false, cancion: CANCIONES[0].id, decorado: 'estadio', ...leer('opciones', {}) };
+const claveRecord = ({ cancion, modo }) => `${cancion}|${modo}|${op.jugadores}`;
+/** Lo que se toca ahora: sale del menú (show libre) o de una fecha de la gira. */
+const planLibre = () => ({ fecha: null, cancion: op.cancion, modo: op.modo, decorado: op.decorado, viento: 0, sinDisfraz: false });
+let plan = planLibre();
+const nombre = (g) => (plan.sinDisfraz ? { ella: 'ella', el: 'él' } : { ella: 'Taylor', el: 'Olivia' })[g];
 
 // ---------- Piezas ----------
 
@@ -45,8 +53,18 @@ esc.conectarCamara(cam.video);
 let show = null, etapa = 'titulo', transmite = false, conDetector = false;
 const bases = [null, null];
 
+const PANTALLAS = ['titulo', 'gira', 'chat', 'previa', 'elegir', 'final', 'fin'];
+
+/** Corre el escenario para que el chat no tape a los personajes. */
+function encuadrar(id = etapa) {
+  const c = id === 'chat' ? $('chat').getBoundingClientRect() : null;
+  if (!c) esc.encuadrar(0, 0); else if (c.width > innerWidth * .8) esc.encuadrar(0, (innerHeight - c.top) / 2 - innerHeight * .04); else esc.encuadrar((innerWidth - c.left) / 2, 0);
+}
+addEventListener('resize', () => encuadrar());
+
 function pantalla(id) {
-  for (const x of ['titulo', 'historia', 'elegir', 'final']) $(x).hidden = x !== id;
+  for (const x of PANTALLAS) $(x).hidden = x !== id;
+  encuadrar(id);
   $('marcador').hidden = id !== null || !show;
   $('salir').hidden = id !== null;
   if (id) etapa = id;
@@ -62,9 +80,11 @@ function decir(i, texto, color) {
   e.classList.add('sale');
 }
 
+let ladoGlobo = false;
 function globo(texto, mal) {
   const g = Object.assign(document.createElement('div'), { className: mal ? 'globo mal' : 'globo', textContent: texto });
-  g.style.left = `${4 + Math.random() * 52}vw`;
+  ladoGlobo = !ladoGlobo;                         // de un lado y del otro, para que no se pisen
+  g.style.left = `${(ladoGlobo ? 3 : 46) + Math.random() * 9}vw`;
   g.style.bottom = `${(show?.letraAlto ?? 120) + Math.random() * innerHeight * .08}px`;
   $('globos').append(g);
   setTimeout(() => g.remove(), 3000);
@@ -72,44 +92,147 @@ function globo(texto, mal) {
 
 // ---------- Menús ----------
 
-function contarHistoria() {
-  let i = 0;
-  const mostrar = () => {
-    const [texto, cartelito] = HISTORIA[i];
-    $('relato').textContent = texto;
-    esc.cartel(cartelito);
-    const mal = i === 1 || i === 2;
-    [esc.ella, esc.el].forEach((m) => { m.animo(mal ? 0 : 1); if (!mal) m.sonreir(); m.corrida = i === 3 ? .8 : 0; });
-    if (i === 4) esc.tirarConfeti();
-    $('seguir').textContent = i === HISTORIA.length - 1 ? '¡Vamos!' : 'Seguir';
-  };
-  pantalla('historia');
-  mostrar();
-  $('seguir').onclick = () => { musica.tic(); if (++i < HISTORIA.length) mostrar(); else menu(); };
-  $('saltear').onclick = menu;
-}
+const tranquilos = () => [esc.ella, esc.el].forEach((m) => { m.corrida = 0; m.viento = 0; m.conPeluca(true); m.animo(1); m.sonreir(); });
+const quienes = (id) => $(id).querySelector('.hueco').append($('quienes'));
 
-function menu() {
-  guardar('historiaVista', true);
+function inicio() {
   show = null;
   transmite = false;
-  esc.cartel('LAS SUPLENTES');
+  esc.cartel('TOUR EN', 'PROBLEMAS');
   esc.animo = .65;
-  [esc.ella, esc.el].forEach((m) => { m.corrida = 0; m.animo(1); m.sonreir(); });
+  const p = progreso(), i = proxima(p);
+  $('sub-gira').textContent = i === 0 ? 'Una mini historia en 4 fechas' : i < 0 ? 'Terminada. Se puede mejorar' : `Sigue en: ${FECHAS[i].lugar} (${i + 1} de ${FECHAS.length})`;
+  esc.ponerDecorado('estadio');
+  tranquilos();
+  pantalla('titulo');
+}
+
+/** El primer toque habilita el sonido y va preparando el detector mientras eligen. */
+function prender() {
+  if (!audio) {
+    audio = new (window.AudioContext || window.webkitAudioContext)();
+    musica = new Musica(audio);
+    if (AUTO === null) cam.cargarDetector().catch((e) => console.warn(e));
+  }
+  audio.resume();
+}
+
+// ---------- Show libre ----------
+
+function menu() {
+  plan = planLibre();
+  show = null;
+  transmite = false;
+  esc.cartel('SHOW', 'LIBRE');
+  esc.animo = .65;
+  tranquilos();
+  quienes('elegir');
+  const abiertos = lugares();
+  if (!abiertos.includes(op.decorado)) op.decorado = 'estadio';
+  $('decorado').replaceChildren(...Object.values(DECORADOS).map((d) => {
+    const b = document.createElement('button'), si = abiertos.includes(d.id);
+    b.dataset.v = d.id;
+    b.disabled = !si;
+    b.append(Object.assign(document.createElement('b'), { textContent: d.nombre }));
+    if (!si) b.append(Object.assign(document.createElement('small'), { textContent: 'Se abre en la gira' }));
+    return b;
+  }));
   pantalla('elegir');
   pintarMenu();
 }
 
+// ---------- La gira ----------
+
+function verGira() {
+  show = null;
+  transmite = false;
+  esc.cartel('LA GIRA');
+  esc.animo = .7;
+  tranquilos();
+  const p = progreso(), sigue = proxima(p);
+  esc.ponerDecorado(FECHAS[sigue < 0 ? 3 : sigue].decorado);
+  $('fechas').replaceChildren(...FECHAS.map((f, i) => {
+    const li = document.createElement('li'), b = document.createElement('button'), hecha = p[f.id], si = abierta(i, p);
+    b.disabled = !si;
+    b.className = i === sigue ? 'sigue' : '';
+    const estado = Object.assign(document.createElement('span'), { innerHTML: hecha ? `${'★'.repeat(hecha.estrellas)}<i>${'★'.repeat(5 - hecha.estrellas)}</i>` : si ? '¡Hoy!' : '' });
+    b.append(Object.assign(document.createElement('b'), { textContent: f.lugar }), Object.assign(document.createElement('small'), { textContent: si ? `${f.dia} · ${cancionDe(f.cancion).titulo}` : f.dia }), estado);
+    b.onclick = () => { musica.tic(true); antesDe(f); };
+    li.append(b);
+    return li;
+  }));
+  $('ver-fin').hidden = !terminada(p);
+  pantalla('gira');
+}
+
+const reaccionar = (de) => {
+  if (de === 'diario') { musica.logro(); return; }
+  musica.tic(de === 'olivia');
+  const m = de === 'taylor' ? esc.ella : de === 'olivia' ? esc.el : null;
+  if (m) { gesto = { m, hasta: performance.now() + 900, pose: uno(GESTOS) }; }
+};
+const GESTOS = ['Jarra', 'Manos arriba', 'Cactus', 'Festejo'].map(pose);
+let gesto = null;
+
+async function antesDe(f) {
+  plan = { fecha: f, cancion: f.cancion, modo: f.modo, decorado: f.decorado, viento: f.viento ?? 0, sinDisfraz: !!f.sinDisfraz };
+  esc.ponerDecorado(f.decorado);
+  esc.cartel(f.lugar.toUpperCase());
+  [esc.ella, esc.el].forEach((m) => { m.viento = plan.viento; });
+  pantalla('chat');
+  await chatear(f.antes, { titulo: 'S.O.S. gira 🎄', boton: '¡Vamos!', rapido: AUTO !== null, alLlegar: reaccionar, alElegir: () => musica.tic(true) });
+  musica.logro();
+  quienes('previa');
+  esc.el.conPeluca(!plan.sinDisfraz);
+  $('previa-titulo').textContent = `${f.lugar} · ${cancionDe(f.cancion).titulo}`;
+  $('previa-objetivo').textContent = f.objetivo;
+  pantalla('previa');
+  pintarMenu();
+}
+
+async function despuesDe(f) {
+  const r = window.__resultado, foto = show?.fotos.reduce((a, b) => (b.puntos > (a?.puntos ?? -1) ? b : a), null)?.c ?? null, ultima = f === FECHAS.at(-1);
+  hud.limpiar();
+  esc.cartel(f.lugar.toUpperCase());
+  pantalla('chat');
+  await chatear(r.estrellas >= 3 ? f.bien : f.mal, { titulo: 'S.O.S. gira 🎄', boton: ultima ? 'Ver el álbum' : 'Seguir la gira', foto, rapido: AUTO !== null, alLlegar: reaccionar });
+  musica.logro();
+  if (ultima) verFin(); else verGira();
+}
+
+function verFin() {
+  show = null;
+  transmite = false;
+  const p = progreso();
+  esc.ponerDecorado('nochebuena');
+  esc.cartel('LAS TITULARES');
+  tranquilos();
+  esc.el.conPeluca(false);
+  esc.animo = 1;
+  esc.tirarConfeti();
+  musica.festejar(1);
+  $('album').replaceChildren(...FECHAS.map((f) => {
+    const x = document.createElement('figure'), q = p[f.id];
+    x.append(q?.foto ? Object.assign(new Image(), { src: q.foto, alt: `Foto de ${f.lugar}` }) : Object.assign(document.createElement('div'), { className: 'sin-foto' }),
+      f.lugar, Object.assign(document.createElement('span'), { textContent: '★'.repeat(q?.estrellas ?? 0) }));
+    return x;
+  }));
+  $('total-gira').textContent = `${FECHAS.reduce((a, f) => a + (p[f.id]?.puntos ?? 0), 0).toLocaleString('es-UY')} puntos en toda la gira`;
+  pantalla('fin');
+}
+
 function pintarMenu() {
-  for (const g of ['modo', 'jugadores', 'cancion']) {
+  for (const g of ['modo', 'jugadores', 'cancion', 'decorado']) {
     [...$(g).children].forEach((b) => { const si = b.dataset.v === String(op[g]); b.classList.toggle('elegido', si); b.setAttribute('aria-pressed', si); });
   }
   const izq = op.alReves ? 'el' : 'ella', der = op.alReves ? 'ella' : 'el';
-  $('lados').textContent = op.jugadores === 2 ? `A la izquierda, ${NOMBRE[izq]}. A la derecha, ${NOMBRE[der]}.` : `Sos ${NOMBRE[izq]}.`;
+  $('lados').textContent = op.jugadores === 2 ? `A la izquierda, ${nombre(izq)}. A la derecha, ${nombre(der)}.` : `${plan.sinDisfraz ? 'Canta' : 'Sos'} ${nombre(izq)}.`;
+  $('con-auriculares').hidden = etapa === 'previa' && plan.modo === 'baile';
   $('auriculares').checked = op.auriculares;
-  const top = leer('records', {})[claveRecord()] ?? [];
+  const top = leer('records', {})[claveRecord(op)] ?? [];
   $('records').textContent = top.length ? `Récord: ${top[0].puntos.toLocaleString('es-UY')} (${top[0].fecha})` : 'Todavía no hay récord.';
   esc.ubicar(op.alReves);
+  if (etapa === 'elegir') { esc.ponerDecorado(op.decorado); }
   guardar('opciones', op);
 }
 
@@ -119,10 +242,10 @@ $('cancion').append(...CANCIONES.map((c) => {
   b.append(Object.assign(document.createElement('b'), { textContent: c.titulo }), Object.assign(document.createElement('small'), { textContent: c.de }));
   return b;
 }));
-for (const g of ['modo', 'jugadores', 'cancion']) {
+for (const g of ['modo', 'jugadores', 'cancion', 'decorado']) {
   $(g).addEventListener('click', (ev) => {
     const b = ev.target.closest('button');
-    if (!b) return;
+    if (!b || b.disabled) return;
     op[g] = g === 'jugadores' ? Number(b.dataset.v) : b.dataset.v;
     musica.tic(true);
     pintarMenu();
@@ -134,10 +257,10 @@ $('auriculares').onchange = (ev) => { op.auriculares = ev.target.checked; guarda
 // ---------- Subir al escenario ----------
 
 async function preparar() {
-  const boton = $('alescenario'), estado = $('estado');
-  boton.disabled = true;
+  const estado = $('estado'), botones = [$('alescenario'), $('subir'), $('otra')], volver = plan.fecha ? 'previa' : 'elegir';
+  botones.forEach((b) => { b.disabled = true; });
   try {
-    const canta = op.modo !== 'baile', baila = op.modo !== 'canto';
+    const canta = plan.modo !== 'baile', baila = plan.modo !== 'canto';
     if (AUTO === null) {
       if (!navigator.mediaDevices?.getUserMedia) throw new Error('este navegador no deja usar la cámara. Abrilo en Safari o en Chrome');
       if (canta) {
@@ -165,11 +288,12 @@ async function preparar() {
     await ubicarse(baila);
   } catch (e) {
     console.error(e);
-    pantalla('elegir');
+    quienes(volver);
+    pantalla(volver);
     estado.textContent = e.name === 'NotAllowedError' ? 'Falta el permiso de la cámara o del micrófono. Habilitalo en el navegador y probá de nuevo.'
       : e.name === 'NotFoundError' ? 'No encontré una cámara o un micrófono conectados.' : `No arrancó: ${e.message || e}.`;
   } finally {
-    boton.disabled = false;
+    botones.forEach((b) => { b.disabled = false; });
   }
 }
 
@@ -181,6 +305,7 @@ async function ubicarse(baila) {
   etapa = 'ubicarse';
   cam.jugadores = op.jugadores;
   cam.cuerpos = [null, null];
+  cam.guia = null;
   bases.fill(null);
   let toco = false;
   const tocar = () => { toco = true; };
@@ -209,27 +334,27 @@ async function ubicarse(baila) {
 
 // ---------- El show ----------
 
-/** De a 4 renglones: primero Taylor, después Olivia. */
+/** De a unos renglones: primero Taylor, después Olivia. */
 const turno = (c, t) => {
   let r = c.renglones.findIndex((x) => t < x.fin);
   if (r < 0) r = c.renglones.length - 1;
-  return Math.floor(r / 4) % 2 ? 'el' : 'ella';
+  return Math.floor(r / c.turnos) % 2 ? 'el' : 'ella';
 };
 
 function empezarShow() {
-  const c = CANCIONES.find((x) => x.id === op.cancion) ?? jingle, izq = op.alReves ? 'el' : 'ella', der = op.alReves ? 'ella' : 'el';
+  const c = cancionDe(plan.cancion), izq = op.alReves ? 'el' : 'ella', der = op.alReves ? 'ella' : 'el';
   const gente = op.jugadores === 2 ? [izq, der] : [izq];
   const solo = op.jugadores === 1;
   show = { c, gente, solo, disfraz: .62, proxima: 0, pulso: -1, canto: {}, baile: {}, fotos: [], alturas: [], letraAlto: 120, ultimoTurno: null, racha: 0 };
   for (const g of gente) {
-    if (op.modo !== 'baile') show.canto[g] = new PuntajeCanto(c.notas.filter((n) => solo || turno(c, n.inicio) === g));
-    if (op.modo !== 'canto') show.baile[g] = new PuntajeBaile(c.pasos.filter((p) => solo || op.modo === 'baile' || turno(c, p.t) !== g));
+    if (plan.modo !== 'baile') show.canto[g] = new PuntajeCanto(c.notas.filter((n) => solo || turno(c, n.inicio) === g));
+    if (plan.modo !== 'canto') show.baile[g] = new PuntajeBaile(c.pasos.filter((p) => solo || plan.modo === 'baile' || turno(c, p.t) !== g));
   }
   ['puntos-0', 'puntos-1'].forEach((id, i) => {
     const g = gente[i];
     $(id).style.visibility = g ? 'visible' : 'hidden';
     $(id).className = `puntos ${g ?? ''}`;
-    if (g) $(id).querySelector('b').textContent = NOMBRE[g];
+    if (g) $(id).querySelector('b').textContent = mayuscula(nombre(g));
   });
   if (AUTO !== null) {
     cam.guia = (i) => {
@@ -238,6 +363,9 @@ function empezarShow() {
       return k >= 0 ? { pose: suyos[k].pose, k } : { pose: POSES[5], k: 0 };
     };
   }
+  $('disfraz').querySelector('span').textContent = plan.sinDisfraz ? 'Público' : 'Disfraz';
+  esc.el.conPeluca(!plan.sinDisfraz);
+  esc.ponerDecorado(plan.decorado);
   etapa = 'show';
   hud.traza = [];
   show.medida = [cuadros, performance.now()];
@@ -259,11 +387,13 @@ const puntosHasta = (g) => {
   return Math.round(10000 * s / n);
 };
 
+const frases = (bien) => (plan.sinDisfraz ? (bien ? BIEN_FINAL : MAL_FINAL) : bien ? BIEN : MAL);
+
 function sumar(g, puntos, peso) {
-  const antes = show.disfraz;
+  const antes = show.disfraz, buu = plan.sinDisfraz ? () => musica.festejar(.4) : () => musica.abuchear(1);
   show.disfraz = limitar(show.disfraz + (puntos - .5) * peso, .04, 1);
-  if (antes >= .34 && show.disfraz < .34) { musica.abuchear(1); globo(uno(MAL), true); }
-  if (antes < .8 && show.disfraz >= .8) { musica.festejar(1); esc.tirarConfeti(); globo(uno(BIEN)); }
+  if (antes >= .34 && show.disfraz < .34) { buu(); globo(uno(frases(false)), !plan.sinDisfraz); }
+  if (antes < .8 && show.disfraz >= .8) { musica.festejar(1); esc.tirarConfeti(); globo(uno(frases(true))); }
 }
 
 /** Cómo está parado cada uno, para que el muñeco se hamaque, se incline, salte y se agache. */
@@ -286,7 +416,7 @@ function poseActual(pasos, t) {
 
 function moverMunecos(t, cantante, voz) {
   for (const g of ['ella', 'el']) {
-    const m = esc[g], i = show.gente.indexOf(g), cuerpo = i >= 0 ? cam.cuerpos[i] : null, copia = cuerpo && op.modo !== 'canto';
+    const m = esc[g], i = show.gente.indexOf(g), cuerpo = i >= 0 ? cam.cuerpos[i] : null, copia = cuerpo && plan.modo !== 'canto';
     m.conMicrofono(cantante === g);
     if (copia) {
       const b = brazos(cuerpo, cam.ancho, cam.alto);
@@ -301,8 +431,9 @@ function moverMunecos(t, cantante, voz) {
       m.energia = 1; m.rapidez = 11;
     }
     if (cantante === g) { m.cantar(); m.voz(voz); } else m.sonreir();
-    m.animo(show.disfraz);
-    m.corrida = limitar((.52 - show.disfraz) * 2.1, 0, 1);
+    m.animo(plan.sinDisfraz ? Math.max(.6, show.disfraz) : show.disfraz);
+    m.corrida = plan.sinDisfraz ? 0 : limitar((.52 - show.disfraz) * 2.1, 0, 1);
+    m.viento = plan.viento;
   }
 }
 
@@ -317,7 +448,7 @@ function sacarFoto(t) {
 }
 
 function cuadroShow(dt) {
-  const s = show, c = s.c, t = musica.t, cantante = op.modo === 'baile' ? null : s.solo ? s.gente[0] : turno(c, t);
+  const s = show, c = s.c, t = musica.t, cantante = plan.modo === 'baile' ? null : s.solo ? s.gente[0] : turno(c, t);
   s.pulso = t / (60 / c.bpm);
   if (s.midiendo && t > c.intro - .4) { s.midiendo = false; mic?.terminarMedicion(); }
   const nota = cantante === null ? null : AUTO === null ? mic.nota : vozSimulada(AUTO, c.notas, t);
@@ -339,9 +470,9 @@ function cuadroShow(dt) {
     const cuerpo = cam.cuerpos[i];
     for (const x of s.baile[g]?.cuadro(t, cuerpo && ((q) => puntosPose(cuerpo, q, cam.ancho, cam.alto))) ?? []) {
       sumar(g, x.puntos, .085);
-      if (op.modo !== 'show' || !s.solo) decir(otro, palabra(x.puntos), color);
+      if (plan.modo !== 'show' || !s.solo) decir(otro, palabra(x.puntos), color);
       const f = s.foto;
-      if (f && x.puntos >= .5) {                            // se guarda la mejor de cada tercio del show
+      if (f && cuerpo) {                                    // se guarda la mejor de cada tercio del show (aunque sea un desastre)
         const k = limitar(Math.floor((t - c.intro) / (c.dura - c.intro) * 3), 0, 2);
         if (!s.fotos[k] || x.puntos > s.fotos[k].puntos) s.fotos[k] = { ...f, puntos: x.puntos };
       }
@@ -351,27 +482,27 @@ function cuadroShow(dt) {
   if (paso >= 0 && paso !== s.pasoFoto) {
     s.pasoFoto = paso;
     s.foto = sacarFoto(t);
-    if (op.modo === 'canto' && paso % 10 === 5 && s.foto) s.fotos[Math.min(2, Math.floor(paso / c.pasos.length * 3))] ??= { ...s.foto, puntos: 1 };
+    if (plan.modo === 'canto' && paso % 10 === 5 && s.foto) s.fotos[Math.min(2, Math.floor(paso / c.pasos.length * 3))] ??= { ...s.foto, puntos: 1 };
   }
 
   // Público
   if (t > s.proxima && t > c.intro) {
     s.proxima = t + 4 + Math.random() * 4;
-    if (s.disfraz < .42) { globo(uno(MAL), true); if (s.disfraz < .3) musica.abuchear(.6); } else if (s.disfraz > .6) globo(uno(BIEN));
+    if (s.disfraz < .42) { globo(uno(frases(false)), !plan.sinDisfraz); if (s.disfraz < .3 && !plan.sinDisfraz) musica.abuchear(.6); } else if (s.disfraz > .6) globo(uno(frases(true)));
   }
-  esc.animo += (s.disfraz - esc.animo) * Math.min(1, dt * 2);
+  esc.animo += ((plan.sinDisfraz ? Math.max(.75, s.disfraz) : s.disfraz) - esc.animo) * Math.min(1, dt * 2);
 
   // Carteles de turno
   if (t < c.intro) {
     const faltan = (c.intro - t) / (60 / c.bpm);
-    const quien = op.modo === 'baile' ? (s.solo ? '¡A bailar!' : '¡A bailar las dos!') : s.solo ? (op.modo === 'show' ? '¡A cantar y bailar!' : '¡A cantar!')
-      : op.modo === 'show' ? `Canta ${NOMBRE[cantante]}, baila ${NOMBRE[cantante === 'ella' ? 'el' : 'ella']}` : `Canta ${NOMBRE[cantante]}`;
+    const quien = plan.modo === 'baile' ? (s.solo ? '¡A bailar!' : '¡A bailar las dos!') : s.solo ? (plan.modo === 'show' ? '¡A cantar y bailar!' : '¡A cantar!')
+      : plan.modo === 'show' ? `Canta ${nombre(cantante)}, baila ${nombre(cantante === 'ella' ? 'el' : 'ella')}` : `Canta ${nombre(cantante)}`;
     cartel(faltan > 4 ? quien : faltan > .2 ? String(Math.ceil(faltan)) : '');
     s.ultimoTurno = cantante;
   } else if (cantante !== s.ultimoTurno) {
     s.ultimoTurno = cantante;
     s.hastaCartel = t + 1.7;
-    cartel(`¡Ahora canta ${NOMBRE[cantante]}!`);
+    cartel(`¡Ahora canta ${nombre(cantante)}!`);
     musica.festejar(.35);
   } else if (!s.hastaCartel || t > s.hastaCartel) cartel('');
 
@@ -385,11 +516,11 @@ function cuadroShow(dt) {
   let alto = 8;
   if (cantante !== null) alto = hud.letra(c, t, { nota: nota?.midi ?? null, de: cantante }) || 8;
   s.letraAlto = Math.max(90, alto);
-  if (op.modo !== 'canto') {
-    const de = op.modo === 'baile' || s.solo ? (s.solo ? s.gente[0] : 'ambas') : cantante === 'ella' ? 'el' : 'ella';
-    hud.coreo(c.pasos, t, { de, grande: op.modo === 'baile', abajo: alto });
+  if (plan.modo !== 'canto') {
+    const de = plan.modo === 'baile' || s.solo ? (s.solo ? s.gente[0] : 'ambas') : cantante === 'ella' ? 'el' : 'ella';
+    hud.coreo(c.pasos, t, { de, grande: plan.modo === 'baile', abajo: alto });
   }
-  if (t > c.dura) terminar();
+  if (t > (url.has('corto') ? c.intro + 12 : c.dura)) terminar();
 }
 
 // ---------- Resultado ----------
@@ -397,7 +528,7 @@ function cuadroShow(dt) {
 function terminar() {
   const s = show, c = s.c, por = s.gente.map((g) => ({ g, puntos: puntosDe(g), canto: s.canto[g]?.promedio, baile: s.baile[g]?.promedio }));
   const total = Math.round(por.reduce((a, b) => a + b.puntos, 0) / por.length), n = estrellas(total);
-  const todos = leer('records', {}), k = claveRecord(), antes = todos[k] ?? [];
+  const todos = leer('records', {}), k = claveRecord(plan), antes = todos[k] ?? [];
   const nuevo = total > (antes[0]?.puntos ?? 0);
   todos[k] = [...antes, { puntos: total, fecha: new Date().toLocaleDateString('es-UY', { day: 'numeric', month: 'short' }) }].sort((a, b) => b.puntos - a.puntos).slice(0, 5);
   guardar('records', todos);
@@ -405,14 +536,12 @@ function terminar() {
   hud.limpiar();
   $('globos').replaceChildren();
   cartel('');
-  $('titular').textContent = [
-    'Los sacaron del escenario a las risas', 'Seguridad los está buscando', 'La señora de la fila 3 sospecha algo',
-    'Casi nadie se dio cuenta', '¡Convencieron a todo el estadio!', '¡Ni Taylor y Olivia lo hacían así!'][n];
+  $('titular').textContent = (plan.sinDisfraz ? TITULARES_FINAL : TITULARES)[n];
   $('estrellas').innerHTML = '★'.repeat(n) + (n < 5 ? `<span>${'★'.repeat(5 - n)}</span>` : '');
   $('total').innerHTML = `${total.toLocaleString('es-UY')} puntos${nuevo ? ' <mark>¡Récord!</mark>' : ''}`;
   $('detalle').replaceChildren(...por.map((p) => {
     const d = document.createElement('div');
-    d.append(Object.assign(document.createElement('b'), { textContent: NOMBRE[p.g] }));
+    d.append(Object.assign(document.createElement('b'), { textContent: mayuscula(nombre(p.g)) }));
     const r = [p.canto !== undefined && `Canto ${Math.round(p.canto * 100)} %`, p.baile !== undefined && `Baile ${Math.round(p.baile * 100)} %`].filter(Boolean);
     d.append(r.join(' · '));
     return d;
@@ -421,15 +550,29 @@ function terminar() {
   $('fotos').replaceChildren(...s.fotos.map((f) => f.c));
   $('guardar').hidden = !s.fotos.length;
   $('top').textContent = `Mejores: ${todos[k].map((x) => x.puntos.toLocaleString('es-UY')).join(' · ')}`;
-  $('datos').textContent = `Datos: ${Math.round((cuadros - s.medida[0]) / (performance.now() - s.medida[1]) * 1000)} cuadros · detector ${op.modo === 'canto' ? 'apagado' : `${cam.porSegundo}/s, ${Math.round(cam.demora ?? 0)} ms, ${cam.donde}`} · voz mínima ${mic ? mic.volumenMin.toFixed(4) : '-'}${mic?.cancelando ? ' con cancelación' : ''}`;
+  $('datos').textContent = `Datos: ${Math.round((cuadros - s.medida[0]) / (performance.now() - s.medida[1]) * 1000)} cuadros · detector ${plan.modo === 'canto' ? 'apagado' : `${cam.porSegundo}/s, ${Math.round(cam.demora ?? 0)} ms, ${cam.donde}`} · voz mínima ${mic ? mic.volumenMin.toFixed(4) : '-'}${mic?.cancelando ? ' con cancelación' : ''}`;
   esc.cartel(`${total.toLocaleString('es-UY')}`, '★'.repeat(n) || '…');
   transmite = false;
-  esc.animo = n / 5;
-  if (n >= 3) { esc.tirarConfeti(); musica.festejar(1); } else if (n < 2) musica.abuchear(.8);
+  esc.animo = plan.sinDisfraz ? 1 : n / 5;
+  if (n >= 3) { esc.tirarConfeti(); musica.festejar(1); } else if (n < 2 && !plan.sinDisfraz) musica.abuchear(.8);
   window.__resultado = { total, estrellas: n, por, detector: cam.donde, porSegundo: cam.porSegundo, demora: cam.demora };
+  if (plan.fecha) {
+    const f = s.fotos.reduce((a, b) => (b.puntos > (a?.puntos ?? -1) ? b : a), null);
+    anotar(plan.fecha.id, { puntos: total, estrellas: n, foto: f && achicar(f.c) });
+  }
+  $('menu').textContent = plan.fecha ? 'Ver qué dicen' : 'Elegir otra';
+  $('menu').className = plan.fecha ? '' : 'suave';
+  $('otra').className = plan.fecha ? 'suave' : '';
   s.fin = performance.now();
   s.firme = 0;
   pantalla('final');
+}
+
+/** La foto para el álbum, bien liviana. */
+function achicar(lienzo) {
+  const c = Object.assign(document.createElement('canvas'), { width: 260, height: 260 });
+  c.getContext('2d').drawImage(lienzo, 0, 0, 260, 260);
+  return c.toDataURL('image/jpeg', .8);
 }
 
 async function guardarFotos() {
@@ -447,19 +590,29 @@ async function guardarFotos() {
     x.restore();
   });
   x.fillStyle = '#ffcf5a'; x.font = '700 40px Fredoka'; x.textAlign = 'center';
-  x.fillText(`Las suplentes · ${$('total').textContent.split(' puntos')[0]} puntos`, 540, 530);
-  const blob = await new Promise((ok) => c.toBlob(ok, 'image/jpeg', .92)), archivo = new File([blob], 'las-suplentes.jpg', { type: 'image/jpeg' });
+  x.fillText(`Tour en problemas · ${$('total').textContent.split(' puntos')[0]} puntos`, 540, 530);
+  const blob = await new Promise((ok) => c.toBlob(ok, 'image/jpeg', .92)), archivo = new File([blob], 'tour-en-problemas.jpg', { type: 'image/jpeg' });
   if (ES_CELU && navigator.canShare?.({ files: [archivo] })) { navigator.share({ files: [archivo] }).catch(() => {}); return; }
   const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: archivo.name });
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 
-$('alescenario').onclick = preparar;
+$('ir-gira').onclick = () => { prender(); musica.logro(); verGira(); };
+$('ir-libre').onclick = () => { prender(); musica.logro(); menu(); };
+document.querySelectorAll('.volver').forEach((b) => { b.onclick = () => { musica.tic(); inicio(); }; });
+$('ver-fin').onclick = verFin;
+$('fin-libre').onclick = menu;
+$('fin-gira').onclick = verGira;
+$('alescenario').onclick = () => {
+  plan = planLibre();
+  preparar();
+};
+$('subir').onclick = preparar;
 $('otra').onclick = preparar;
-$('menu').onclick = menu;
+$('menu').onclick = () => (plan.fecha ? despuesDe(plan.fecha) : menu());
 $('guardar').onclick = guardarFotos;
-$('salir').onclick = () => { musica.parar(.3); hud.limpiar(); cartel(''); menu(); };
+$('salir').onclick = () => { musica.parar(.3); hud.limpiar(); $('globos').replaceChildren(); cartel(''); if (plan.fecha) verGira(); else menu(); };
 document.addEventListener('visibilitychange', () => { if (document.hidden && etapa === 'show') $('salir').click(); });
 
 // ---------- Ciclo ----------
@@ -474,10 +627,10 @@ function ciclo(ahora) {
   antes = ahora;
   cuadros++;
   const activo = etapa === 'show' || etapa === 'ubicarse' || etapa === 'final';
-  if (activo && (conDetector || AUTO !== null) && op.modo !== 'canto') cam.mirar(ahora);
+  if (activo && (conDetector || AUTO !== null) && plan.modo !== 'canto') cam.mirar(ahora);
   if (etapa === 'show' && mic) mic.escuchar();
   esc.mostrarCamara(transmite);
-  if (transmite) esc.dibujarCuerpos(op.modo === 'canto' ? [null, null] : cam.cuerpos, colores(), cam.ancho, cam.alto);
+  if (transmite) esc.dibujarCuerpos(plan.modo === 'canto' ? [null, null] : cam.cuerpos, colores(), cam.ancho, cam.alto);
   let pulso = ahora / 1000 * 1.8;
   if (etapa === 'show' && show) {
     hud.limpiar();
@@ -489,10 +642,10 @@ function ciclo(ahora) {
       m.conMicrofono(false);
       m.energia = 1; m.rapidez = 11;
       Object.assign(m.cuerpoMeta, { inclina: 0, lado: 0, alto: 0 });
-      if (etapa === 'historia') m.descansar(); else m.pose(p);
+      if (etapa !== 'chat') m.pose(p); else if (gesto?.m === m && ahora < gesto.hasta) m.pose(gesto.pose); else m.descansar();
     }
     // En el resultado, los brazos en alto arrancan de nuevo.
-    if (etapa === 'final' && op.modo !== 'canto' && AUTO === null && ahora - show.fin > 4000) {
+    if (etapa === 'final' && plan.modo !== 'canto' && AUTO === null && ahora - show.fin > 4000) {
       const v = cam.cuerpos.filter(Boolean);
       show.firme = v.length === op.jugadores && v.every(brazosArriba) ? show.firme + dt : 0;
       if (show.firme > 2) { show.firme = -99; preparar(); }
@@ -507,22 +660,12 @@ function ciclo(ahora) {
 
 try {
   await Promise.all([esc.cargar(), document.fonts.load('700 40px Fredoka')]);
-  esc.cartel('LAS SUPLENTES');
   esc.ubicar(op.alReves);
-  $('empezar').disabled = false;
-  $('empezar').textContent = 'Empezar';
-  $('empezar').onclick = () => {
-    audio = new (window.AudioContext || window.webkitAudioContext)();
-    audio.resume();
-    musica = new Musica(audio);
-    musica.logro();
-    // El detector se va preparando mientras eligen.
-    if (AUTO === null && op.modo !== 'canto') cam.cargarDetector().catch((e) => console.warn(e));
-    if (leer('historiaVista', false)) menu(); else contarHistoria();
-  };
+  inicio();
+  $('ir-gira').disabled = $('ir-libre').disabled = false;
   requestAnimationFrame(ciclo);
 } catch (e) {
   console.error(e);
-  $('empezar').textContent = 'No cargó. Recargá la página.';
+  $('sub-gira').textContent = 'No cargó. Recargá la página.';
 }
-window.__juego = { esc, cam, op, get show() { return show; }, get musica() { return musica; }, get etapa() { return etapa; } };
+window.__juego = { esc, cam, op, get plan() { return plan; }, get show() { return show; }, get musica() { return musica; }, get etapa() { return etapa; } };

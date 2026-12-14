@@ -1,0 +1,64 @@
+/* La gira: la lista de fechas, el chat y el álbum. */
+#titulo .opciones button { text-align: center; padding: 14px 16px; }
+#titulo .opciones b { font-size: 23px; }
+#ir-gira { background: var(--rojo); } #ir-gira:hover { background: #e5444e; } #ir-gira small { color: #ffe9e4; }
+
+#fechas { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 10px; }
+#fechas button { width: 100%; display: grid; grid-template-columns: 1fr auto; gap: 2px 14px; align-items: center; text-align: left; background: #33286a; border: 3px solid transparent; padding: 11px 16px; }
+#fechas button:hover:enabled { background: #3e317d; }
+#fechas button.sigue { border-color: var(--oro); background: #44368c; }
+#fechas button:disabled { opacity: .5; }
+#fechas b { font-size: 20px; }
+#fechas small { grid-column: 1; font-size: 15px; font-weight: 400; color: var(--tenue); }
+#fechas span { grid-column: 2; grid-row: 1 / span 2; color: var(--oro); font-size: 20px; letter-spacing: 1px; white-space: nowrap; }
+#fechas span i { color: #6a5cb0; font-style: normal; }
+#previa-objetivo { margin: 0 0 14px; font-size: 20px; line-height: 1.3; text-wrap: balance; }
+
+.celular { position: fixed; display: flex; flex-direction: column; background: #191236; border: 6px solid #0c0820; border-radius: 30px; overflow: hidden;
+  width: min(430px, 46vw); top: 20px; bottom: 20px; right: max(24px, 6vw); }
+.celular header { display: flex; justify-content: space-between; align-items: center; gap: 10px; background: #2d2360; padding: 11px 12px 11px 18px; }
+.celular header b { display: block; font-size: 18px; line-height: 1.15; } .celular header small { color: var(--tenue); font-size: 13px; }
+.celular header button { font-size: 15px; padding: 7px 13px; border-radius: 10px; }
+#mensajes { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 6px; scrollbar-width: none; }
+#mensajes > :first-child { margin-top: auto; }
+.msj { align-self: flex-start; max-width: 84%; background: #3a2f74; border-radius: 16px 16px 16px 5px; padding: 8px 13px; font-size: 17px; line-height: 1.28; animation: llega .18s ease-out; }
+.msj b { display: block; font-size: 14px; font-weight: 600; margin-bottom: 1px; color: #7fd6c2; }
+.msj.taylor b { color: var(--oro); } .msj.olivia b { color: #c8a2ff; }
+.msj.ustedes { align-self: flex-end; background: var(--oro); color: #2a1c00; border-radius: 16px 16px 5px 16px; font-weight: 500; }
+.msj em { display: block; font-style: normal; font-size: 14px; color: var(--tenue); margin-top: 3px; }
+.puntitos { font-style: normal; color: var(--tenue); }
+.audio { display: flex; align-items: center; gap: 9px; min-width: 190px; font-size: 14px; color: var(--tenue); }
+.boton-audio { width: 30px; height: 30px; border-radius: 50%; background: #5645a8; color: #fff; display: grid; place-items: center; font-size: 12px; padding-left: 2px; }
+.onda { flex: 1; height: 3px; border-radius: 2px; background: repeating-linear-gradient(90deg, #8f80d6 0 3px, transparent 3px 7px); }
+.msj .foto { padding: 2px 0; } .msj .foto canvas { display: block; width: 100%; max-width: 230px; border-radius: 10px; }
+.aviso { align-self: center; text-align: center; background: #2d2360; color: var(--tenue); border-radius: 10px; padding: 4px 12px; font-size: 14px; margin: 5px 0; }
+.diario { align-self: stretch; background: #f6efdd; color: #221b12; border-radius: 4px; padding: 12px 16px 14px; margin: 8px 4px; font-family: Georgia, 'Times New Roman', serif; animation: llega .25s ease-out; transform: rotate(-.8deg); }
+.diario small { display: block; border-bottom: 1px solid #221b12; padding-bottom: 4px; margin-bottom: 7px; font-size: 13px; }
+.diario strong { display: block; font-size: 23px; line-height: 1.1; text-wrap: balance; } .diario span { display: block; margin-top: 5px; font-size: 15px; line-height: 1.3; }
+#pie-chat { padding: 10px 12px max(12px, env(safe-area-inset-bottom)); display: grid; gap: 8px; min-height: 74px; align-content: end; }
+#pie-chat:empty { min-height: 14px; padding: 0; }
+.respuesta { background: transparent; border: 2px solid var(--oro); color: var(--oro); font-size: 17px; padding: 10px 14px; border-radius: 14px; }
+.respuesta:hover { background: #3a2f74; }
+@keyframes llega { from { opacity: 0; transform: translateY(8px); } }
+
+#fin { text-align: center; }
+#album { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 14px 0; }
+#album figure { margin: 0; background: #fff; color: #2a1f5c; border-radius: 3px; padding: 7px 7px 9px; font-size: 14px; font-weight: 600; line-height: 1.2; }
+#album figure:nth-child(odd) { transform: rotate(-2.5deg); } #album figure:nth-child(even) { transform: rotate(2deg); }
+#album img, #album .sin-foto { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; background: #d9d0f5; margin-bottom: 6px; }
+#album span { display: block; color: #b98300; letter-spacing: 1px; }
+#total-gira { font-size: 24px; font-weight: 700; margin: 6px 0 14px; font-variant-numeric: tabular-nums; }
+
+@media (max-aspect-ratio: 1/1) {
+  .celular { left: 8px; right: 8px; width: auto; top: 37dvh; bottom: max(8px, env(safe-area-inset-bottom)); border-radius: 24px; border-width: 4px; }
+  #album { grid-template-columns: repeat(2, 1fr); } #album figure { max-width: 170px; justify-self: center; }
+}
+@media (max-height: 480px) {
+  .celular { top: 6px; bottom: 6px; right: max(8px, env(safe-area-inset-right)); width: min(440px, 52vw); border-radius: 20px; border-width: 4px; }
+  .celular header { padding: 6px 10px 6px 14px; } .celular header b { font-size: 16px; } .celular header small { display: none; }
+  .msj { font-size: 16px; padding: 6px 11px; } #mensajes { padding: 9px; gap: 5px; }
+  #pie-chat { min-height: 54px; padding: 6px 8px 8px; gap: 6px; } .respuesta { padding: 7px 12px; font-size: 16px; }
+  #fechas { grid-template-columns: 1fr 1fr; } #fechas b { font-size: 17px; } #fechas small { font-size: 13px; } #fechas span { font-size: 15px; }
+  #previa-objetivo { font-size: 17px; margin-bottom: 8px; } #album { gap: 8px; margin: 8px 0; } #album figure { font-size: 12px; max-width: 120px; justify-self: center; }
+}
+@media (prefers-reduced-motion: reduce) { .msj, .diario { animation: none; } }

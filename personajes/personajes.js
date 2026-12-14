@@ -1,4 +1,5 @@
-// Vista previa de los personajes. ?t=3.2 congela, &lejos= &mira= &x= &giro= mueven la cámara, &peluca=1 la corre, &animo=0 los asusta.
+// Vista previa de los personajes. ?t=3.2 congela, &lejos= &mira= &x= &giro= mueven la cámara, &peluca=1 la corre, &animo=0 los asusta,
+// &lugar=playa cambia el decorado, &viento=1 sopla, &sinpeluca muestra el pelo propio y &juego pone la cámara del juego.
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { Escenario } from '../comun/escenario.js';
 import { POSES } from '../comun/baile.js';
@@ -8,7 +9,10 @@ const esc = new Escenario({ liviano: matchMedia('(pointer: coarse)').matches || 
 document.body.append(esc.render.domElement);
 await esc.cargar();
 document.getElementById('aviso').remove();
-esc.camaraLibre = true;
+esc.ponerDecorado(url.get('lugar') ?? 'estadio');
+esc.cartel('TOUR EN', 'PROBLEMAS');
+for (const m of [esc.ella, esc.el]) { m.viento = n('viento', 0); m.conPeluca(!url.has('sinpeluca')); }
+esc.camaraLibre = !url.has('juego');
 const control = new OrbitControls(esc.camara, esc.render.domElement);
 Object.assign(control, { enableDamping: true, maxPolarAngle: 1.6, minDistance: 1.1, maxDistance: 8, enablePan: false });
 const lejos = n('lejos', esc.lejos * .8), mira = n('mira', .9), x = n('x', 0), g = n('giro', 0);
@@ -33,7 +37,7 @@ const fijo = url.get('t');
 if (fijo !== null) for (let k = 0; k < Number(fijo) * 60; k++) paso(1 / 60);
 let antes = performance.now();
 esc.render.setAnimationLoop((ahora) => {
-  control.update();
+  if (esc.camaraLibre) control.update();
   if (fijo === null) paso(Math.min(.05, (ahora - antes) / 1000)); else esc.render.render(esc.escena, esc.camara);
   antes = ahora;
   window.__cuadros = (window.__cuadros || 0) + 1;
