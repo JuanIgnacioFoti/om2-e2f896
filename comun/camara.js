@@ -1,6 +1,7 @@
 // La cámara y quién es quién: entrega el cuerpo de la izquierda y el de la derecha de la pantalla (en espejo).
 import { PoseLandmarker } from './lib/vision_bundle.js';
 import { repartir, P } from './baile.js';
+import { Ventanas, medio } from './ventanas.js';
 
 export const ES_CELU = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 900;
 const esperar = (s) => new Promise((ok) => setTimeout(ok, s * 1000));
@@ -16,6 +17,8 @@ export class Camara {
     this.donde = '';
     this.fallas = 0;
     this.exposicionManual = false;
+    this.ventanas = null;                          // dos detectores, uno por jugador (si el aparato puede)
+    this.vistos = { total: 0, todos: 0 };          // en cuántos análisis estaban todos los que juegan
     addEventListener('pagehide', () => this.soltarExposicion());
   }
 
@@ -32,6 +35,13 @@ export class Camara {
     this.#avisar();
   }
 
+  /** Antes de cada show: se olvida de los de antes. */
+  reiniciar(jugadores) {
+    this.jugadores = jugadores;
+    this.cuerpos = [null, null];
+    this.ventanas?.reiniciar();
+  }
+
   #avisar() {
     if (!('requestVideoFrameCallback' in this.video)) { this.sinAviso = true; return; }
     this.video.requestVideoFrameCallback(() => { this.nueva = true; this.imagenes = (this.imagenes || 0) + 1; this.#avisar(); });
@@ -44,13 +54,14 @@ export class Camara {
     const modelo = ES_CELU ? 'lite' : 'full';
     try {
       const w = new Worker(new URL('./detector.js', import.meta.url), { type: 'module' });
-      const procesador = await new Promise((ok, mal) => {
+      const listo = await new Promise((ok, mal) => {
         const reloj = setTimeout(() => mal(new Error('tardó demasiado')), 45000);
-        w.onmessage = ({ data }) => { clearTimeout(reloj); data.listo ? ok(data.listo) : mal(new Error(data.error)); };
+        w.onmessage = ({ data }) => { clearTimeout(reloj); if (data.nota) console.warn('Va un solo detector:', data.nota); else data.listo ? ok(data) : mal(new Error(data.error)); };
         w.onerror = (e) => { clearTimeout(reloj); mal(new Error(e.message || 'no cargó')); };
-        w.postMessage({ modelo });
+        w.postMessage({ modelo, dobles: new URLSearchParams(location.search).get('detector') !== 'uno' });
       });
-      this.donde = `segundo plano ${procesador}`;
+      this.donde = `segundo plano ${listo.listo}${listo.dobles ? ' x2' : ''}`;
+      if (listo.dobles) this.ventanas = new Ventanas();
       w.onmessage = ({ data }) => {
         if (data.aviso) {
           console.warn(data.aviso);
@@ -58,13 +69,15 @@ export class Camara {
           return;
         }
         this.ocupado = false;
-        this.#recibir(data.cuerpos, data.demora);
+        this.#recibir(this.partes ? this.ventanas.recibir(data.cuerpos, this.partes) : data.cuerpos, data.demora);
       };
       this.detectar = async () => {
         this.ocupado = true;
         try {
-          const imagen = await createImageBitmap(this.video);
-          w.postMessage({ imagen, t: performance.now() }, [imagen]);
+          const v = this.video, W = v.videoWidth, partes = this.ventanas && this.jugadores === 2 ? this.ventanas.partes() : null;
+          const imagenes = await Promise.all(partes ? partes.map(({ x, w: ancho }) => createImageBitmap(v, Math.round(x * W), 0, Math.round(ancho * W), v.videoHeight)) : [createImageBitmap(v)]);
+          this.partes = partes;
+          w.postMessage({ imagenes, t: performance.now() }, imagenes);
         } catch { this.ocupado = false; }
       };
     } catch (e) {
@@ -74,7 +87,7 @@ export class Camara {
   }
 
   async #enPrimerPlano(modelo) {
-    this.detectar = null;
+    this.detectar = this.ventanas = this.partes = null;
     const base = new URL('./lib/wasm/', import.meta.url).href;
     let d = null;
     for (const delegate of ['GPU', 'CPU']) {
@@ -131,13 +144,14 @@ export class Camara {
     while (ahora - this.marcas[0] > 1000) this.marcas.shift();
     this.porSegundo = this.marcas.length;
     this.cuerpos = elegir(crudos, this.jugadores, this.cuerpos);
+    this.vistos.total++;
+    if (this.cuerpos.filter(Boolean).length >= this.jugadores) this.vistos.todos++;
     this.alDetectar?.(this.cuerpos);
   }
 }
 
 const tamano = (p) => Math.hypot((p[P.hombroI].x + p[P.hombroD].x - p[P.caderaI].x - p[P.caderaD].x) / 2,
   (p[P.hombroI].y + p[P.hombroD].y - p[P.caderaI].y - p[P.caderaD].y) / 2);
-const medio = (p) => (p[P.hombroI].x + p[P.hombroD].x + p[P.caderaI].x + p[P.caderaD].x) / 4;
 
 /**
  * Decide quién es cada uno. Descarta cuerpos muy chicos (gente de fondo, un póster) y, si se ve a uno solo,
@@ -145,7 +159,7 @@ const medio = (p) => (p[P.hombroI].x + p[P.hombroD].x + p[P.caderaI].x + p[P.cad
  */
 export function elegir(crudos, jugadores, antes) {
   const grande = Math.max(0, ...crudos.map(tamano));
-  const lista = crudos.filter((c) => tamano(c) > grande * .5);
+  const lista = crudos.filter((c) => tamano(c) > grande * .35);
   if (jugadores === 1) {
     if (!lista.length) return [null, null];
     const ref = antes[0] ? medio(antes[0]) : .5;

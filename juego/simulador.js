@@ -11,6 +11,7 @@ export class CamaraSimulada {
     this.jugadores = 2;
     this.cuerpos = [null, null];
     this.donde = 'simulada';
+    this.vistos = { total: 1, todos: 1 };
     this.porSegundo = 24;
     this.brazos = [0, 1].map(() => [270, 270, 270, 270]);
   }
@@ -18,6 +19,7 @@ export class CamaraSimulada {
   async cargarDetector() {}
   async ajustarLuz() {}
   soltarExposicion() {}
+  reiniciar(jugadores) { this.jugadores = jugadores; this.cuerpos = [null, null]; }
 
   /** pose(i) dice qué tendría que estar haciendo el jugador i; null = levantar los brazos. */
   mirar(ahora) {

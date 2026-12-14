@@ -7,6 +7,7 @@ import { P, POSES, pose, puntosPose, brazos, palabra } from '../comun/baile.js';
 import { CamaraSimulada, vozSimulada } from './simulador.js';
 import { Hud } from './hud.js';
 import { TEMAS } from './temas/todos.js';
+import { listaDeCanciones, bajarCancion } from './canciones.js';
 import { DECORADOS } from '../comun/decorados/todos.js';
 import { FECHAS } from './gira/guion.js';
 import { progreso, proxima, terminada, abierta, lugares, anotar } from './gira/progreso.js';
@@ -15,7 +16,7 @@ import { chatear } from './gira/chat.js';
 const $ = (id) => document.getElementById(id);
 const url = new URLSearchParams(location.search);
 const AUTO = url.has('auto') ? Number(url.get('auto') || .9) : null;
-const CANCIONES = TEMAS;
+const CANCIONES = [...TEMAS];                    // las de ellos se suman adelante si el link trae la clave
 const cancionDe = (id) => CANCIONES.find((x) => x.id === id) ?? CANCIONES[0];
 const mayuscula = (t) => t[0].toUpperCase() + t.slice(1);
 const limitar = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -85,7 +86,7 @@ function globo(texto, mal) {
   const g = Object.assign(document.createElement('div'), { className: mal ? 'globo mal' : 'globo', textContent: texto });
   ladoGlobo = !ladoGlobo;                         // de un lado y del otro, para que no se pisen
   g.style.left = `${(ladoGlobo ? 3 : 46) + Math.random() * 9}vw`;
-  g.style.bottom = `${(show?.letraAlto ?? 120) + Math.random() * innerHeight * .08}px`;
+  g.style.bottom = `${(show?.letraAlto ?? 120) + (Math.random() * .08 + (ladoGlobo && plan.decorado === 'nochebuena' ? .2 : 0)) * innerHeight}px`;       // en Nochebuena, arriba del cartel de la fila 1
   $('globos').append(g);
   setTimeout(() => g.remove(), 3000);
 }
@@ -93,6 +94,7 @@ function globo(texto, mal) {
 // ---------- Menús ----------
 
 const tranquilos = () => [esc.ella, esc.el].forEach((m) => { m.corrida = 0; m.viento = 0; m.conPeluca(true); m.animo(1); m.sonreir(); });
+const sinDisfraz = (si) => [esc.ella, esc.el].forEach((m) => m.conPeluca(!si));
 const quienes = (id) => $(id).querySelector('.hueco').append($('quienes'));
 
 function inicio() {
@@ -183,7 +185,7 @@ async function antesDe(f) {
   await chatear(f.antes, { titulo: 'S.O.S. gira 🎄', boton: '¡Vamos!', rapido: AUTO !== null, alLlegar: reaccionar, alElegir: () => musica.tic(true) });
   musica.logro();
   quienes('previa');
-  esc.el.conPeluca(!plan.sinDisfraz);
+  sinDisfraz(plan.sinDisfraz);
   $('previa-titulo').textContent = `${f.lugar} · ${cancionDe(f.cancion).titulo}`;
   $('previa-objetivo').textContent = f.objetivo;
   pantalla('previa');
@@ -207,7 +209,7 @@ function verFin() {
   esc.ponerDecorado('nochebuena');
   esc.cartel('LAS TITULARES');
   tranquilos();
-  esc.el.conPeluca(false);
+  sinDisfraz(true);
   esc.animo = 1;
   esc.tirarConfeti();
   musica.festejar(1);
@@ -236,12 +238,25 @@ function pintarMenu() {
   guardar('opciones', op);
 }
 
-$('cancion').append(...CANCIONES.map((c) => {
-  const b = document.createElement('button');
-  b.dataset.v = c.id;
-  b.append(Object.assign(document.createElement('b'), { textContent: c.titulo }), Object.assign(document.createElement('small'), { textContent: c.de }));
-  return b;
-}));
+function sumarCanciones(suyas) {
+  CANCIONES.unshift(...suyas);
+  if (suyas.length && !leer('opciones', {}).cancion) op.cancion = suyas[0].id;
+  if (!CANCIONES.some((c) => c.id === op.cancion)) op.cancion = CANCIONES[0].id;
+  $('cancion').replaceChildren(...CANCIONES.map((c) => {
+    const b = document.createElement('button');
+    b.dataset.v = c.id;
+    b.append(Object.assign(document.createElement('b'), { textContent: c.titulo }), Object.assign(document.createElement('small'), { textContent: c.de }));
+    return b;
+  }));
+}
+
+let enMemoria = { id: null, audio: null };         // una sola: cada una ocupa unos 40 MB
+/** Las canciones de ellos son un archivo: se baja y se descifra justo antes de tocarla. */
+async function traerAudio(c) {
+  if (!c.audio || enMemoria.id === c.id) return;
+  enMemoria = { id: null, audio: null };
+  enMemoria = { audio: await audio.decodeAudioData(await bajarCancion(c.audio)), id: c.id };
+}
 for (const g of ['modo', 'jugadores', 'cancion', 'decorado']) {
   $(g).addEventListener('click', (ev) => {
     const b = ev.target.closest('button');
@@ -260,7 +275,8 @@ async function preparar() {
   const estado = $('estado'), botones = [$('alescenario'), $('subir'), $('otra')], volver = plan.fecha ? 'previa' : 'elegir';
   botones.forEach((b) => { b.disabled = true; });
   try {
-    const canta = plan.modo !== 'baile', baila = plan.modo !== 'canto';
+    const canta = plan.modo !== 'baile', baila = plan.modo !== 'canto', c = cancionDe(plan.cancion);
+    const bajando = traerAudio(c).then(() => null, (e) => e);
     if (AUTO === null) {
       if (!navigator.mediaDevices?.getUserMedia) throw new Error('este navegador no deja usar la cámara. Abrilo en Safari o en Chrome');
       if (canta) {
@@ -281,6 +297,8 @@ async function preparar() {
         await cam.ajustarLuz();
       }
     }
+    if (c.audio && enMemoria.id !== c.id) estado.textContent = 'Bajando la canción…';
+    if (await bajando) throw new Error('no se pudo bajar la canción. Fijate que haya internet y probá de nuevo');
     transmite = AUTO !== null || !!cam.pista;
     navigator.wakeLock?.request('screen').catch(() => {});
     await audio.resume();
@@ -303,8 +321,7 @@ const brazosArriba = (c) => c && Math.max(puntosPose(c, pose('Manos arriba'), ca
 async function ubicarse(baila) {
   pantalla(null);
   etapa = 'ubicarse';
-  cam.jugadores = op.jugadores;
-  cam.cuerpos = [null, null];
+  cam.reiniciar(op.jugadores);
   cam.guia = null;
   bases.fill(null);
   let toco = false;
@@ -338,7 +355,7 @@ async function ubicarse(baila) {
 const turno = (c, t) => {
   let r = c.renglones.findIndex((x) => t < x.fin);
   if (r < 0) r = c.renglones.length - 1;
-  return Math.floor(r / c.turnos) % 2 ? 'el' : 'ella';
+  return (c.renglones[r].turno ?? Math.floor(r / c.turnos)) % 2 ? 'el' : 'ella';
 };
 
 function empezarShow() {
@@ -364,14 +381,15 @@ function empezarShow() {
     };
   }
   $('disfraz').querySelector('span').textContent = plan.sinDisfraz ? 'Público' : 'Disfraz';
-  esc.el.conPeluca(!plan.sinDisfraz);
+  sinDisfraz(plan.sinDisfraz);
   esc.ponerDecorado(plan.decorado);
   etapa = 'show';
   hud.traza = [];
   show.medida = [cuadros, performance.now()];
+  cam.vistos = { total: 0, todos: 0 };
   pantalla(null);
   cartel('');
-  musica.empezar(c, .5);
+  musica.empezar(c.audio ? { ...c, audio: enMemoria.audio } : c, .5);
   mic?.empezarMedicion();
   show.midiendo = true;
 }
@@ -449,7 +467,7 @@ function sacarFoto(t) {
 
 function cuadroShow(dt) {
   const s = show, c = s.c, t = musica.t, cantante = plan.modo === 'baile' ? null : s.solo ? s.gente[0] : turno(c, t);
-  s.pulso = t / (60 / c.bpm);
+  s.pulso = (t - (c.pulso0 ?? 0)) / (60 / c.bpm);
   if (s.midiendo && t > c.intro - .4) { s.midiendo = false; mic?.terminarMedicion(); }
   const nota = cantante === null ? null : AUTO === null ? mic.nota : vozSimulada(AUTO, c.notas, t);
 
@@ -550,7 +568,7 @@ function terminar() {
   $('fotos').replaceChildren(...s.fotos.map((f) => f.c));
   $('guardar').hidden = !s.fotos.length;
   $('top').textContent = `Mejores: ${todos[k].map((x) => x.puntos.toLocaleString('es-UY')).join(' · ')}`;
-  $('datos').textContent = `Datos: ${Math.round((cuadros - s.medida[0]) / (performance.now() - s.medida[1]) * 1000)} cuadros · detector ${plan.modo === 'canto' ? 'apagado' : `${cam.porSegundo}/s, ${Math.round(cam.demora ?? 0)} ms, ${cam.donde}`} · voz mínima ${mic ? mic.volumenMin.toFixed(4) : '-'}${mic?.cancelando ? ' con cancelación' : ''}`;
+  $('datos').textContent = `Datos: ${Math.round((cuadros - s.medida[0]) / (performance.now() - s.medida[1]) * 1000)} cuadros · detector ${plan.modo === 'canto' ? 'apagado' : `${cam.porSegundo}/s, ${Math.round(cam.demora ?? 0)} ms, ${cam.donde}${op.jugadores === 2 ? `, los dos ${Math.round(cam.vistos.todos / (cam.vistos.total || 1) * 100)} %` : ''}`} · voz mínima ${mic ? mic.volumenMin.toFixed(4) : '-'}${mic?.cancelando ? ' con cancelación' : ''}`;
   esc.cartel(`${total.toLocaleString('es-UY')}`, '★'.repeat(n) || '…');
   transmite = false;
   esc.animo = plan.sinDisfraz ? 1 : n / 5;
@@ -659,7 +677,8 @@ function ciclo(ahora) {
 }
 
 try {
-  await Promise.all([esc.cargar(), document.fonts.load('700 40px Fredoka')]);
+  const [suyas] = await Promise.all([listaDeCanciones(new URL('../canciones/', import.meta.url)), esc.cargar(), document.fonts.load('700 40px Fredoka')]);
+  sumarCanciones(suyas);
   esc.ubicar(op.alReves);
   inicio();
   $('ir-gira').disabled = $('ir-libre').disabled = false;

@@ -1,0 +1,4 @@
+Los modelos y texturas generados para ella.glb y el.glb se ofrecen bajo
+CC0 1.0 Universal. Se generan con modelos-fuente/personajes.py.
+
+https://creativecommons.org/publicdomain/zero/1.0/legalcode.es

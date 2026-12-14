@@ -1,5 +1,6 @@
 // Vista previa de los personajes. ?t=3.2 congela, &lejos= &mira= &x= &giro= mueven la cámara, &peluca=1 la corre, &animo=0 los asusta,
 // &lugar=playa cambia el decorado, &viento=1 sopla, &sinpeluca muestra el pelo propio y &juego pone la cámara del juego.
+// &reposo deja los brazos libres para ver cómo se acomodan la peluca entre poses.
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { Escenario } from '../comun/escenario.js';
 import { POSES } from '../comun/baile.js';
@@ -25,7 +26,7 @@ function paso(dt) {
   const pulso = t * 1.8, pose = POSES[Math.floor(pulso / 4) % POSES.length], canta = Math.floor(pulso / 8) % 2 ? 'el' : 'ella';
   for (const q of ['ella', 'el']) {
     const m = esc[q];
-    m.pose(pose);
+    if (url.has('reposo')) m.descansar(); else m.pose(pose);
     m.conMicrofono(canta === q);
     if (canta === q) { m.cantar(); m.voz(Math.sin(pulso * 3) > -.4 ? 1 : 0); } else m.sonreir();
     m.animo(n('animo', 1));

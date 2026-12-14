@@ -1,14 +1,31 @@
-// El escenario: tarima, pantalla gigante con la cámara, luces, nieve y público. Lo de alrededor lo pone cada decorado.
+// El escenario: tarima, pantalla gigante con la cámara, luces, partículas, fuegos y público. Lo de alrededor lo pone cada decorado
+// (ver decorados/todos.js): también cómo se viste el público, qué luces hay y si se tiran fuegos artificiales.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { Muneco } from './muneco.js';
 import { HUESOS } from './baile.js';
 import { DECORADOS } from './decorados/todos.js';
+import { juntar, sorteo, letrero } from './decorados/piezas.js';
 
 const COLORES = ['#ff4d4d', '#ffc94d', '#4dff9a', '#5fb8ff', '#ff7ad9'];
 const ANCHO_PANTALLA = 2.92, ALTO_PANTALLA = 1.6425;
 const azar = (a, b) => a + Math.random() * (b - a);
+const PIELES = ['#f6d3b8', '#e9b48f', '#c98e66', '#a86b47', '#7a4a2f', '#5a3624', '#f2c6a0', '#d9a27a'];
+const PELOS = ['#2a1a14', '#5b3a22', '#c99a4b', '#1c1c24', '#8a4a2a', '#e3c27a', '#b8b8c0', '#a0522d', '#d4553f'];
+
+// Cómo son las luces si el decorado no dice nada.
+const LUCES = {
+  frente: '#ffe6cc', fuerza: 13.5, relleno: '#ffd9c4', fuerzaRelleno: .9, costados: ['#ff5fa8', '#58b7ff'], fuerzaCostados: 30,
+  haces: COLORES.slice(1), hacesFuerza: 1, ambiente: .34, exposicion: 1,
+};
+// Y el público.
+const PUBLICO = {
+  ropa: ['#7a3b6b', '#2f5d8a', '#3f7a5a', '#a8483f', '#5b4a9a', '#c08a3a'], brazos: 'ropa',
+  peinados: { corto: 3, largo: 3, rodete: 1, pelado: 1, afro: 1 }, cabeza: { gorro: 2, nada: 1 }, colorCabeza: ['#d8323c'],
+  extras: {}, colorExtras: {}, mano: { cual: 'vara', cuanto: 1 }, festejo: 'salta', semilla: 7,
+};
+const CARTELES_BUU = ['¿Y TAYLOR?', 'BUUU', '¿Y OLIVIA?', '¿?'];
 
 function textura(n, pintar) {
   const c = document.createElement('canvas');
@@ -17,10 +34,21 @@ function textura(n, pintar) {
   return new THREE.CanvasTexture(c);
 }
 
+/** Elige una clave de { a: peso, b: peso }. */
+const pesado = (r, pesos) => {
+  const k = Object.entries(pesos), total = k.reduce((s, [, p]) => s + p, 0);
+  let x = r() * total;
+  for (const [nombre, p] of k) if ((x -= p) < 0) return nombre;
+  return k[0][0];
+};
+
 export class Escenario {
   constructor({ liviano = false } = {}) {
     this.liviano = liviano;
     this.animo = .65;            // del público: 0 = abuchea, 1 = delira
+    // Para probar: ?animo=0 en la dirección deja al público fijo en ese ánimo.
+    const fijo = new URLSearchParams(location.search).get('animo');
+    this.animoFijo = fijo === null ? null : Number(fijo);
     this.t = 0;
     const r = this.render = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     r.toneMapping = THREE.ACESFilmicToneMapping;
@@ -37,13 +65,15 @@ export class Escenario {
       g.addColorStop(0, '#fff'); g.addColorStop(.25, '#fff8'); g.addColorStop(1, '#fff0');
       c.fillStyle = g; c.fillRect(0, 0, 64, 64);
     });
+    this.muestra = new THREE.Object3D();
     this.#luces();
     this.#piso();
     this.#pantalla();
     this.#focos();
-    this.#nieve();
+    this.#aire();
     this.#publico();
     this.#confeti();
+    this.#fuegos();
     this.ponerDecorado('estadio');
     addEventListener('resize', () => this.medida());
   }
@@ -55,6 +85,7 @@ export class Escenario {
     this.el = el;
     this.escena.add(ella.raiz, el.raiz);
     if (this.liviano) [ella, el].forEach((m) => this.#sombraSimple(m.raiz));
+    this.#vestir();
     this.ubicar(false);
     this.medida();
   }
@@ -100,7 +131,7 @@ export class Escenario {
       Object.assign(k.shadow, { bias: -.0004, normalBias: .012, radius: 5 });
       k.shadow.camera.near = 1; k.shadow.camera.far = 12;
     }
-    const r = new THREE.DirectionalLight('#ffd9c4', .9);
+    const r = this.relleno = new THREE.DirectionalLight('#ffd9c4', .9);
     r.position.set(-1, .6, 4);
     this.escena.add(r);
     this.rosa = foco('#ff5fa8', 30, -3.2, 2.8, -1.6, .7);
@@ -137,7 +168,7 @@ export class Escenario {
     const t = this.texturaPantalla = new THREE.CanvasTexture(this.lienzo);
     t.colorSpace = THREE.SRGBColorSpace;
     const g = new THREE.Group();
-    const marco = new THREE.Mesh(new THREE.BoxGeometry(3.06, 1.78, .1), new THREE.MeshStandardMaterial({ color: '#15102b', roughness: .4, metalness: .6 }));
+    const marco = this.marco = new THREE.Mesh(new THREE.BoxGeometry(3.06, 1.78, .1), new THREE.MeshStandardMaterial({ color: '#15102b', roughness: .4, metalness: .6 }));
     marco.position.z = -.06;
     const p = new THREE.Mesh(new THREE.PlaneGeometry(ANCHO_PANTALLA, ALTO_PANTALLA), new THREE.MeshBasicMaterial({ map: t, toneMapped: false, fog: false }));
     g.add(marco, p);
@@ -150,8 +181,9 @@ export class Escenario {
 
   /** Escribe algo en la pantalla gigante (cuando no muestra la cámara). */
   cartel(...renglones) {
-    const c = this.lienzo.getContext('2d'), g = c.createLinearGradient(0, 0, 640, 360);
-    g.addColorStop(0, '#7a2a7e'); g.addColorStop(1, '#2b3f9a');
+    const c = this.lienzo.getContext('2d'), g = c.createLinearGradient(0, 0, 640, 360), [a, b] = this.decorado?.pantalla ?? ['#7a2a7e', '#2b3f9a'];
+    this.renglones = renglones;
+    g.addColorStop(0, a); g.addColorStop(1, b);
     c.fillStyle = g; c.fillRect(0, 0, 640, 360);
     c.fillStyle = '#fff6e6'; c.textAlign = 'center'; c.textBaseline = 'middle';
     renglones.forEach((r, i) => {
@@ -204,25 +236,45 @@ export class Escenario {
     this.huesos.instanceMatrix.needsUpdate = this.huesos.instanceColor.needsUpdate = true;
   }
 
+  // Foquitos: cada tira es una sola malla con todas las lamparitas y una nube de puntos para el brillo (dos llamadas a la placa).
   #focos() {
-    this.foquitos = [];
-    const geo = new THREE.SphereGeometry(1, 10, 8);
-    this.geoFoco = geo;
+    this.tiras = [];
+    this.geoFoco = new THREE.SphereGeometry(1, 10, 8);
     const n = this.liviano ? 22 : 36;
-    this.#ponerFocos(this.escena, Array.from({ length: n }, (_, i) => { const a = Math.PI * (i + .5) / n; return new THREE.Vector3(Math.cos(a) * 2.2, -.04, Math.sin(a) * 2.2); }), .034);
+    this.aro = this.#ponerFocos(this.escena, Array.from({ length: n }, (_, i) => { const a = Math.PI * (i + .5) / n; return new THREE.Vector3(Math.cos(a) * 2.2, -.04, Math.sin(a) * 2.2); }), .034);
   }
 
-  #ponerFocos(donde, puntos, radio) {
+  #ponerFocos(donde, puntos, radio, colores = COLORES) {
+    const n = puntos.length, focos = new THREE.InstancedMesh(this.geoFoco, new THREE.MeshBasicMaterial({ toneMapped: false }), n);
+    const pos = new Float32Array(n * 3), col = new Float32Array(n * 3), o = this.muestra;
+    const tira = { focos, base: [], donde, desfase: this.tiras.length };
     puntos.forEach((p, i) => {
-      const color = new THREE.Color(COLORES[i % 5]);
-      const m = new THREE.MeshBasicMaterial({ color, toneMapped: false });
-      const f = new THREE.Mesh(this.geoFoco, m);
-      f.position.copy(p); f.scale.setScalar(radio);
-      const h = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.punto, color, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
-      h.position.copy(p); h.scale.setScalar(radio * 9);
-      donde.add(f, h);
-      this.foquitos.push({ m, h: h.material, color: color.clone(), i, donde });
+      o.position.copy(p); o.rotation.set(0, 0, 0); o.scale.setScalar(radio); o.updateMatrix();
+      focos.setMatrixAt(i, o.matrix);
+      p.toArray(pos, i * 3);
+      tira.base.push(new THREE.Color(colores[i % colores.length]));
     });
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    tira.brillo = new THREE.Points(g, new THREE.PointsMaterial({ map: this.punto, size: radio * 9 * 3.4, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+    focos.frustumCulled = tira.brillo.frustumCulled = false;
+    donde.add(focos, tira.brillo);
+    this.tiras.push(tira);
+    this.#pintarTira(tira, 0, 1);
+    return tira;
+  }
+
+  #pintarTira(tira, pulso, fuerza) {
+    const col = tira.brillo.geometry.attributes.color.array;
+    tira.base.forEach((c, i) => {
+      const f = ((i + Math.floor(pulso)) % 2 ? 1 : .4) * fuerza;
+      this.tinta.copy(c).multiplyScalar(f);
+      tira.focos.setColorAt(i, this.tinta);
+      this.tinta.multiplyScalar(.75).toArray(col, i * 3);
+    });
+    tira.focos.instanceColor.needsUpdate = true;
+    tira.brillo.geometry.attributes.color.needsUpdate = true;
   }
 
   /** Cambia el lugar del show: 'estadio', 'playa', 'tele' o 'nochebuena' (ver decorados/todos.js). */
@@ -231,9 +283,9 @@ export class Escenario {
     if (this.decorado === d) return;
     const viejo = this.grupoDecorado;
     if (viejo) {
-      this.foquitos = this.foquitos.filter((f) => f.donde !== viejo);
+      this.tiras = this.tiras.filter((f) => f.donde !== viejo);
       viejo.traverse((o) => {
-        if (o.geometry && o.geometry !== this.geoFoco && !o.isSprite) o.geometry.dispose();
+        if (o.geometry && o.geometry !== this.geoFoco) o.geometry.dispose();
         for (const m of [o.material ?? []].flat()) { if (m.map && m.map !== this.punto) m.map.dispose(); m.dispose(); }
       });
       viejo.removeFromParent();
@@ -242,16 +294,41 @@ export class Escenario {
     const g = this.grupoDecorado = new THREE.Group();
     this.escena.add(g);
     this.escena.background.set(d.cielo);
-    this.escena.fog.color.set(d.cielo);
+    this.escena.fog.color.set(d.niebla[2] ?? d.cielo);
     [this.escena.fog.near, this.escena.fog.far] = d.niebla;
     this.suelo.color.set(d.suelo);
+    this.suelo.roughness = d.sueloRugoso ?? .95;
     this.tarima.color.set(d.tarima);
-    this.frente.color.set(d.luz);
-    this.copitos.visible = d.nieve;
-    d.armar(g, { liviano: this.liviano, punto: this.punto, focos: (puntos, radio) => this.#ponerFocos(g, puntos, radio) });
+    this.marco.material.color.set(d.marco ?? '#15102b');
+    // Luces del lugar
+    const l = this.luces = { ...LUCES, frente: d.luz ?? LUCES.frente, ...d.luces };
+    this.frente.color.set(l.frente);
+    this.frente.intensity = l.fuerza;
+    this.relleno.color.set(l.relleno);
+    this.relleno.intensity = l.fuerzaRelleno;
+    this.rosa.color.set(l.costados[0]);
+    this.celeste.color.set(l.costados[1]);
+    this.haces.forEach((h, i) => h.material.color.set(l.haces[i % l.haces.length]));
+    this.escena.environmentIntensity = l.ambiente;
+    this.render.toneMappingExposure = l.exposicion;
+    // Aire: nieve, arena con viento, polvito de estudio o nada.
+    this.#ponerAire(d.aire ?? (d.nieve ? 'nieve' : null));
+    this.aro.base = this.aro.base.map((_, i) => new THREE.Color((d.colores ?? COLORES)[i % (d.colores ?? COLORES).length]));
+    this.#apagarFuegos();
+    d.armar(g, {
+      liviano: this.liviano, punto: this.punto, escenario: this,
+      focos: (puntos, radio, colores) => this.#ponerFocos(g, puntos, radio, colores ?? d.colores),
+    });
+    this.#vestirPublico({ ...PUBLICO, ...d.publico });
+    this.#vestir();
+    if (this.renglones) this.cartel(...this.renglones);
   }
 
-  #nieve() {
+  #vestir() { for (const m of [this.ella, this.el]) m?.vestir(this.decorado.id); }
+
+  // ---------- Aire: nieve, viento con arena, polvito ----------
+
+  #aire() {
     const n = this.copos = this.liviano ? 180 : 420, p = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) p.set([azar(-5, 5), azar(-.5, 4.4), azar(-4, 3)], i * 3);
     this.geoNieve = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(p, 3));
@@ -261,27 +338,217 @@ export class Escenario {
     this.escena.add(pts);
   }
 
+  #ponerAire(tipo) {
+    this.tipoAire = tipo;
+    const m = this.copitos.material;
+    this.copitos.visible = !!tipo;
+    if (tipo === 'nieve') Object.assign(m, { size: .06, opacity: .9 }), m.color.set('#ffffff');
+    if (tipo === 'viento') Object.assign(m, { size: .035, opacity: .55 }), m.color.set('#fff0cf');
+    if (tipo === 'polvo') Object.assign(m, { size: .03, opacity: .35 }), m.color.set('#dfe6ff');
+  }
+
+  #moverAire(dt, t) {
+    const p = this.geoNieve.attributes.position.array, tipo = this.tipoAire;
+    if (!tipo) return;
+    for (let k = 0; k < this.copos; k++) {
+      const i = k * 3;
+      if (tipo === 'nieve') {
+        p[i + 1] -= (.16 + (k % 7) * .035) * dt;
+        p[i] += Math.sin(t + k) * .0012;
+        if (p[i + 1] < -.5) p[i + 1] = 4.4;
+      } else if (tipo === 'viento') {
+        // Ráfagas: la arena cruza rápido y baja de golpe cuando el viento afloja.
+        const rafaga = 1.6 + Math.sin(t * .9) * .9 + Math.sin(t * 2.3 + k * .01) * .4;
+        p[i] += (1.2 + (k % 5) * .35) * rafaga * dt;
+        p[i + 1] += (Math.sin(t * 3 + k) * .25 - .05) * dt;
+        if (p[i] > 5.5) { p[i] = -5.5; p[i + 1] = azar(-.5, 1.6); }
+        if (p[i + 1] < -.5) p[i + 1] = 1.2;
+      } else {
+        p[i + 1] += Math.sin(t * .4 + k) * .04 * dt;
+        p[i] += Math.cos(t * .3 + k * .7) * .04 * dt;
+      }
+    }
+    this.geoNieve.attributes.position.needsUpdate = true;
+  }
+
+  // ---------- Público ----------
+  // Cada persona tiene cuerpo, cabeza, dos brazos, peinado y lo que el lugar le ponga (sombrero, bufanda, flotador, celular…).
+  // Todo va en InstancedMesh: una llamada a la placa por tipo de parte, sin importar cuánta gente haya.
+
   #publico() {
-    const n = this.gente = this.liviano ? 34 : 64;
+    const n = this.gente = this.liviano ? 36 : 64;
     const mat = (o) => new THREE.MeshStandardMaterial({ roughness: .75, ...o });
-    const cuerpo = new THREE.CapsuleGeometry(.15, .3, 3, 10), cabeza = new THREE.SphereGeometry(.145, 14, 12);
-    const gorro = new THREE.ConeGeometry(.135, .24, 14), pompon = new THREE.SphereGeometry(.045, 8, 6), vara = new THREE.CapsuleGeometry(.009, .16, 2, 6);
-    this.partes = {
-      cuerpo: new THREE.InstancedMesh(cuerpo, mat({}), n), cabeza: new THREE.InstancedMesh(cabeza, mat({}), n),
-      gorro: new THREE.InstancedMesh(gorro, mat({ color: '#d8323c' }), n), pompon: new THREE.InstancedMesh(pompon, mat({ color: '#ffffff' }), n),
-      vara: new THREE.InstancedMesh(vara, new THREE.MeshBasicMaterial({ toneMapped: false }), n),
+    const medio = (r, a = 14, b = 8) => new THREE.SphereGeometry(r, a, b, 0, Math.PI * 2, 0, Math.PI / 2);
+    const g = {
+      cuerpo: new THREE.CapsuleGeometry(.15, .3, 3, 10), cabeza: new THREE.SphereGeometry(.145, 14, 12),
+      brazo: new THREE.CapsuleGeometry(.042, .25, 2, 8).translate(0, -.165, 0),
+      melena: new THREE.CapsuleGeometry(.105, .17, 3, 10), rodete: new THREE.SphereGeometry(.068, 10, 8), jopo: new THREE.SphereGeometry(.1, 10, 8).scale(1.15, .75, 1.45),
+      gorro: new THREE.ConeGeometry(.152, .27, 14), pompon: new THREE.SphereGeometry(.045, 8, 6),
+      lana: juntar([medio(.155)], [new THREE.TorusGeometry(.152, .028, 6, 18), 0, 0, 0, Math.PI / 2]),
+      sombrero: juntar([new THREE.CylinderGeometry(.23, .23, .018, 22)], [new THREE.CylinderGeometry(.11, .135, .12, 16), 0, .065, 0]),
+      gorra: juntar([medio(.152)], [new THREE.BoxGeometry(.2, .016, .15), 0, .006, -.18]),
+      orejeras: juntar([new THREE.TorusGeometry(.152, .016, 6, 14, Math.PI)], [new THREE.SphereGeometry(.058, 10, 8), -.152, 0, 0], [new THREE.SphereGeometry(.058, 10, 8), .152, 0, 0]),
+      lentes: juntar([new THREE.CylinderGeometry(.055, .055, .016, 14), -.062, 0, 0], [new THREE.CylinderGeometry(.055, .055, .016, 14), .062, 0, 0], [new THREE.BoxGeometry(.04, .012, .014)], [new THREE.BoxGeometry(.012, .012, .13), -.118, 0, .065], [new THREE.BoxGeometry(.012, .012, .13), .118, 0, .065]),
+      flotador: new THREE.TorusGeometry(.18, .065, 8, 20).rotateX(Math.PI / 2),
+      bufanda: juntar([new THREE.TorusGeometry(.105, .046, 8, 16), 0, 0, 0, Math.PI / 2], [new THREE.BoxGeometry(.085, .26, .035), .05, -.14, .115, .12, 0, .1]),
+      cuello: new THREE.TorusGeometry(.098, .028, 6, 16).rotateX(Math.PI / 2),
+      vara: new THREE.CapsuleGeometry(.012, .16, 2, 6), celu: new THREE.BoxGeometry(.06, .11, .014), bengala: new THREE.CylinderGeometry(.006, .006, .24, 4),
     };
-    const pelo = ['#2a1a14', '#5b3a22', '#c99a4b', '#1c1c24', '#8a4a2a'], ropa = ['#7a3b6b', '#2f5d8a', '#3f7a5a', '#a8483f', '#5b4a9a', '#c08a3a'];
+    const brillante = new THREE.MeshBasicMaterial({ toneMapped: false });
+    const materiales = { lentes: mat({ roughness: .2, metalness: .4 }), vara: brillante, flotador: mat({ roughness: .35 }), celu: mat({ roughness: .3, metalness: .5 }), bengala: mat({ color: '#666' }) };
+    this.partes = {};
+    for (const [k, geo] of Object.entries(g)) {
+      const m = this.partes[k] = new THREE.InstancedMesh(geo, materiales[k] ?? mat({}), k === 'brazo' ? n * 2 : n);
+      m.frustumCulled = false;
+      m.count = 0;
+      m.setColorAt(0, new THREE.Color());
+      this.escena.add(m);
+    }
+    // Carteles de abucheo (se ven solo cuando abuchean).
+    this.carteles = CARTELES_BUU.map((texto, i) => {
+      const m = new THREE.InstancedMesh(new THREE.PlaneGeometry(.42, .24), new THREE.MeshBasicMaterial({ map: letrero(texto, { fondo: ['#fff7e0', '#ffe14d', '#e9f3ff', '#ffd0e4'][i], tinta: '#2a1a3a', ancho: 256, alto: 146, borde: '#2a1a3a', redondeo: 18 }), transparent: true }), n);
+      m.frustumCulled = false; m.count = 0;
+      this.escena.add(m);
+      return m;
+    });
+    // Brillo de lo que tienen en la mano (celulares, bengalas, varitas).
+    const pos = new Float32Array(n * 3), col = new Float32Array(n * 3);
+    const gb = new THREE.BufferGeometry();
+    gb.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    gb.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    this.brilloMano = new THREE.Points(gb, new THREE.PointsMaterial({ map: this.punto, size: .5, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+    this.brilloMano.frustumCulled = false;
+    this.escena.add(this.brilloMano);
+    // Dónde está cada uno: 4 filas, la 0 pegada a la tarima.
+    const r = sorteo(3);
     this.lugares = Array.from({ length: n }, (_, i) => {
       const fila = i % 4, x = (Math.floor(i / 4) + .5 + (fila % 2) * .5) / (n / 4) * 2 - 1;
-      this.partes.cuerpo.setColorAt(i, new THREE.Color(ropa[i * 7 % 6]));
-      this.partes.cabeza.setColorAt(i, new THREE.Color(pelo[i * 3 % 5]));
-      this.partes.vara.setColorAt(i, new THREE.Color(COLORES[i * 3 % 5]));
-      return { x: x * (2.3 - fila * .12) + azar(-.07, .07), z: 2.55 + fila * .36, y: .50 + fila * .03 + azar(-.06, .05), f: azar(0, 6), gorro: i % 3 !== 0, s: i % 2 ? 1 : -1, ganas: azar(.6, 1.2) };
+      return { x: x * (2.3 - fila * .12) + r.entre(-.07, .07), z: 2.55 + fila * .36 + r.entre(-.04, .04), y: .50 + fila * .03 + r.entre(-.06, .05), f: r.entre(0, 6), s: i % 2 ? 1 : -1, ganas: r.entre(.6, 1.2), fila };
     });
-    for (const p of Object.values(this.partes)) { p.frustumCulled = false; this.escena.add(p); }
-    this.muestra = new THREE.Object3D();
   }
+
+  /** Viste al público para el lugar (lo pide el decorado en «publico»). Sale siempre igual para el mismo lugar. */
+  #vestirPublico(c) {
+    const r = sorteo(c.semilla), k = new THREE.Color(), listas = {}, cuantosCartel = CARTELES_BUU.map(() => 0);
+    for (const p of Object.keys(this.partes)) listas[p] = [];
+    const agregar = (parte, i, color) => { const l = listas[parte]; this.partes[parte].setColorAt(l.length, k.set(color)); l.push(i); return l.length - 1; };
+    const pieles = c.piel ?? PIELES, pelos = c.pelo ?? PELOS;
+    this.festejo = c.festejo;
+    const col = this.brilloMano.geometry.attributes.color.array;
+    col.fill(0);
+    this.lugares.forEach((l, i) => {
+      const lugar = l.donde = {}, piel = r.uno(pieles), pelo = r.uno(pelos), ropa = r.uno(c.ropa);
+      l.alto = r.entre(.82, 1.18); l.ancho = r.entre(.85, 1.3); l.cabeza = r.entre(.92, 1.06);
+      if (r() < .12) { l.alto = .72; l.ancho = .8; l.cabeza = .95; }              // algún chico
+      l.peinado = pesado(r, c.peinados);
+      lugar.cuerpo = agregar('cuerpo', i, ropa);
+      lugar.cabeza = agregar('cabeza', i, l.peinado === 'pelado' ? piel : pelo);
+      if (l.peinado === 'afro') l.cabeza *= 1.3;
+      lugar.brazo = listas.brazo.length;
+      for (const _ of [0, 1]) agregar('brazo', i, c.brazos === 'piel' ? piel : ropa);
+      if (l.peinado === 'largo') lugar.melena = agregar('melena', i, pelo);
+      if (l.peinado === 'rodete') lugar.rodete = agregar('rodete', i, pelo);
+      if (l.peinado === 'jopo') lugar.jopo = agregar('jopo', i, pelo);
+      l.sombrero = pesado(r, c.cabeza);
+      const colorCabeza = r.uno(c.colorCabeza ?? ['#d8323c']);
+      if (l.sombrero !== 'nada') lugar[l.sombrero] = agregar(l.sombrero, i, colorCabeza);
+      if (l.sombrero === 'gorro' || l.sombrero === 'lana') lugar.pompon = agregar('pompon', i, l.sombrero === 'lana' ? r.uno(['#ffffff', '#ffd23f', '#ff6b8a']) : '#ffffff');
+      for (const [extra, chance] of Object.entries(c.extras)) if (r() < chance && !(extra === 'lentes' && l.sombrero !== 'nada')) lugar[extra] = agregar(extra, i, r.uno(c.colorExtras[extra] ?? ['#1b1b22']));
+      l.mano = c.mano && r() < c.mano.cuanto ? c.mano.cual : null;
+      if (l.mano) {
+        const brillo = { vara: COLORES[i * 3 % 5], celu: '#ffffff', bengala: '#ffd27a' }[l.mano];
+        lugar.mano = agregar(l.mano, i, l.mano === 'celu' ? '#22222a' : brillo);
+        k.set(brillo).multiplyScalar(l.mano === 'vara' ? .35 : 1).toArray(col, i * 3);
+      }
+      // Algunos de las primeras filas, a los costados (para no tapar el centro), tienen un cartelito para cuando abuchean.
+      l.cartel = l.fila <= 1 && Math.abs(l.x) > .8 && i % 3 === 0 ? Math.floor(i / 3) % CARTELES_BUU.length : -1;
+      if (l.cartel >= 0) { lugar.cartel = cuantosCartel[l.cartel]; cuantosCartel[l.cartel]++; }
+      l.subeFlotador = lugar.flotador !== undefined && l.fila <= 1 && r() < .6;
+    });
+    for (const [p, l] of Object.entries(listas)) {
+      if (!this.partes[p]) continue;
+      this.partes[p].count = l.length;
+      this.partes[p].visible = l.length > 0;
+      if (this.partes[p].instanceColor) this.partes[p].instanceColor.needsUpdate = true;
+    }
+    this.carteles.forEach((m, j) => { m.count = cuantosCartel[j]; });
+    this.brilloMano.material.size = c.mano?.cual === 'celu' ? .55 : c.mano?.cual === 'bengala' ? .7 : .35;
+    this.brilloMano.geometry.attributes.color.needsUpdate = true;
+  }
+
+  #moverPublico(t, pulso, beat, a) {
+    const o = this.muestra, feliz = Math.max(0, (a - .3) / .7), enojo = Math.max(0, (.35 - a) / .35), loco = Math.max(0, (a - .8) / .2);
+    const P = this.partes, mano = this.brilloMano.geometry.attributes.position.array, v = new THREE.Vector3(), e = new THREE.Euler();
+    const pon = (malla, k, x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = sx, sz = sx) => {
+      if (k === undefined) return;
+      o.position.set(x, y, z); o.rotation.set(rx, ry, rz); o.scale.set(sx, sy, sz); o.updateMatrix();
+      malla.setMatrixAt(k, o.matrix);
+    };
+    const aplaude = this.festejo === 'aplaude';
+    this.lugares.forEach((l, i) => {
+      const d = l.donde;
+      // Saltan con el ritmo; los más locos saltan más alto cuando deliran.
+      const salto = aplaude ? beat * .03 * feliz : beat * (.11 + .1 * loco) * feliz * l.ganas;
+      const niega = Math.sin(t * 9 + l.f) * .035 * enojo;
+      const x = l.x + Math.sin(pulso * Math.PI / 2 + l.f * .15) * .04 * feliz + niega * .5;
+      const yc = -.62 + l.y + salto, arriba = yc + .3 * l.alto, yh = arriba + .1 * l.cabeza, z = l.z, ch = l.cabeza, hx = x + niega;
+      const ladea = enojo * Math.sin(l.f) * .25;    // cabeza de costado, como diciendo «¿qué es esto?»
+      pon(P.cuerpo, d.cuerpo, x, yc, z, 0, 0, 0, l.ancho, l.alto, l.ancho * .9);
+      pon(P.cabeza, d.cabeza, hx, yh, z, 0, 0, ladea, ch);
+      pon(P.melena, d.melena, hx, yh - .1 * ch, z + .06, 0, 0, ladea * .5, ch);
+      pon(P.rodete, d.rodete, hx, yh + .1 * ch, z + .08, 0, 0, 0, ch);
+      pon(P.jopo, d.jopo, hx, yh + .1 * ch, z - .02, 0, 0, 0, ch);
+      pon(P.gorro, d.gorro, hx + .01, yh + .12 * ch, z, 0, 0, -.12 + ladea, ch);
+      pon(P.pompon, d.pompon, hx + (d.gorro !== undefined ? .04 : 0), yh + (d.gorro !== undefined ? .26 : .17) * ch, z, 0, 0, 0, ch);
+      pon(P.lana, d.lana, hx, yh + .01, z, 0, 0, ladea, ch);
+      pon(P.sombrero, d.sombrero, hx, yh + .09 * ch, z, .08, 0, ladea + Math.sin(t * 2.2 + l.f) * .05, ch);
+      pon(P.gorra, d.gorra, hx, yh + .02 * ch, z, 0, l.f > 3 ? Math.PI : 0, ladea, ch);
+      pon(P.orejeras, d.orejeras, hx, yh + .02, z, 0, 0, ladea, ch);
+      pon(P.lentes, d.lentes, hx, yh + .115 * ch, z + .045, .75, 0, ladea, ch);
+      pon(P.bufanda, d.bufanda, x, arriba - .02, z, 0, 0, 0, l.ancho * .95);
+      pon(P.cuello, d.cuello, x, arriba - .01, z, 0, 0, 0, l.ancho * .95);
+      // Flotador: a la cintura o, cuando deliran, arriba de la cabeza.
+      if (d.flotador !== undefined) {
+        const sube = l.subeFlotador ? Math.min(1, feliz * 1.6) : 0;
+        pon(P.flotador, d.flotador, x, yc - .03 + sube * (yh - yc + .3 + beat * .05), z, sube * .3, 0, sube * Math.sin(t * 4 + l.f) * .3, l.ancho * (1 - sube * .25));
+      }
+      // Brazos. Feliz: arriba y agitando. Aplauden: adelante. Enojados: con el cartel arriba o cruzados.
+      const tieneCartel = l.cartel >= 0 && enojo > .02;
+      for (const s of [-1, 1]) {
+        let rz, rx = 0;
+        if (tieneCartel) { rz = s * (2.75 - .25 * (1 - enojo)); }
+        else if (aplaude) { rz = s * (.35 + .2 * Math.abs(Math.sin(t * 9 + l.f))) * (.3 + feliz); rx = .9 * (.4 + feliz * .6); }
+        else {
+          const arribaB = Math.min(1, feliz * l.ganas * 1.3) * (s > 0 || l.ganas > .85 || loco > .3 ? 1 : .35);
+          rz = s * (.12 + arribaB * (2.2 + Math.sin(pulso * Math.PI + l.f + s) * .35)) - s * enojo * .55;
+          rx = enojo * .9;
+        }
+        const hombroX = x + s * .14 * l.ancho, hombroY = arriba - .06;
+        pon(P.brazo, d.brazo + (s > 0 ? 1 : 0), hombroX, hombroY, z, rx, 0, rz, 1, l.alto * .95, 1);
+        if (s > 0) {
+          v.set(0, -.36 * l.alto * .95, 0).applyEuler(e.set(rx, 0, rz));
+          const mx = hombroX + v.x, my = hombroY + v.y, mz = z + v.z;
+          if (d.mano !== undefined) {
+            const k = l.mano;
+            pon(P[k], d.mano, mx, my + (k === 'bengala' ? .1 : .04), mz, 0, 0, Math.sin(t * 5 + l.f) * .3 * feliz);
+            const prende = l.mano === 'celu' ? Math.min(1, Math.max(0, feliz * 1.5 - .2)) : feliz > .05 ? 1 : 0;
+            mano[i * 3] = mx; mano[i * 3 + 1] = (prende ? my + (k === 'bengala' ? .22 : .06) : -50); mano[i * 3 + 2] = mz + .02;
+          }
+          if (tieneCartel) {
+            const sube = Math.min(1, enojo * 2);
+            const m = this.carteles[l.cartel];
+            o.position.set(x, my + .05 - (1 - sube) * .5, z + .05); o.rotation.set(0, 0, Math.sin(t * 3 + l.f) * .12); o.scale.setScalar(sube * .8); o.updateMatrix();
+            m.setMatrixAt(d.cartel, o.matrix);
+          }
+        }
+      }
+    });
+    for (const p of Object.values(P)) p.instanceMatrix.needsUpdate = true;
+    for (const m of this.carteles) { m.instanceMatrix.needsUpdate = true; m.visible = enojo > .02; }
+    this.brilloMano.geometry.attributes.position.needsUpdate = true;
+  }
+
+  // ---------- Confeti y fuegos artificiales ----------
 
   #confeti() {
     const n = this.papeles = this.liviano ? 90 : 200;
@@ -300,6 +567,109 @@ export class Escenario {
       d.p.set(s * azar(1.6, 2), azar(0, .3), azar(-.6, .6));
       d.v.set(-s * azar(.3, 1.6), azar(3, 5.4), azar(-.6, .9));
     }
+    this.festejo3 = 3.5;            // unos segundos de fuegos seguidos
+  }
+
+  // Partículas para fuegos artificiales (en el cielo) o chispas (bengalas de escenario, adentro). Una sola nube de puntos.
+  #fuegos() {
+    const n = this.chispas = this.liviano ? 260 : 520;
+    const g = new THREE.BufferGeometry();
+    this.posF = new Float32Array(n * 3).fill(-100);
+    this.colF = new Float32Array(n * 3);
+    g.setAttribute('position', new THREE.BufferAttribute(this.posF, 3));
+    g.setAttribute('color', new THREE.BufferAttribute(this.colF, 3));
+    this.nubeFuegos = new THREE.Points(g, new THREE.PointsMaterial({ map: this.punto, size: .34, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, toneMapped: false }));
+    this.nubeFuegos.frustumCulled = false;
+    this.escena.add(this.nubeFuegos);
+    this.velF = new Float32Array(n * 3);
+    this.vidaF = new Float32Array(n);
+    this.largoF = new Float32Array(n);
+    this.tipoF = new Uint8Array(n);       // 0 nada, 1 cohete, 2 chispa
+    this.baseF = new Float32Array(n * 3);
+    this.proximoFuego = 0;
+    this.libreF = 0;
+  }
+
+  #apagarFuegos() {
+    if (!this.tipoF) return;
+    this.tipoF.fill(0); this.posF.fill(-100); this.colF.fill(0);
+    this.festejo3 = 0;
+  }
+
+  #chispa(x, y, z, vx, vy, vz, vida, color, tipo = 2) {
+    const n = this.chispas;
+    for (let k = 0; k < n; k++) {
+      const i = (this.libreF + k) % n;
+      if (this.tipoF[i]) continue;
+      this.libreF = (i + 1) % n;
+      this.posF.set([x, y, z], i * 3); this.velF.set([vx, vy, vz], i * 3);
+      this.vidaF[i] = this.largoF[i] = vida; this.tipoF[i] = tipo;
+      this.tinta.set(color).toArray(this.baseF, i * 3);
+      return i;
+    }
+    return -1;
+  }
+
+  /** Una explosión de fuegos artificiales. También la pueden usar los decorados. */
+  explotar(x, y, z, color = COLORES[Math.floor(Math.random() * 5)], cuantas = this.liviano ? 34 : 60, fuerza = 1.6) {
+    const otro = COLORES[Math.floor(Math.random() * 5)];
+    for (let k = 0; k < cuantas; k++) {
+      const u = azar(-1, 1), a = azar(0, Math.PI * 2), r = Math.sqrt(1 - u * u), f = fuerza * azar(.85, 1.05);
+      this.#chispa(x, y, z, Math.cos(a) * r * f, u * f, Math.sin(a) * r * f * .5, azar(1.1, 1.7), k % 4 ? color : otro);
+    }
+  }
+
+  #moverFuegos(dt, a) {
+    const d = this.decorado.fuegos, n = this.chispas;
+    // ¿Toca tirar? Cuando deliran, o unos segundos después del confeti.
+    this.festejo3 = Math.max(0, (this.festejo3 ?? 0) - dt);
+    const ganas = Math.max(this.festejo3 > 0 ? 1 : 0, (a - .78) / .22);
+    if (d && ganas > 0) {
+      this.proximoFuego -= dt * ganas;
+      if (d.tipo === 'cielo' && this.proximoFuego < 0) {
+        this.proximoFuego = azar(.5, 1.1) * (this.liviano ? 1.4 : 1);
+        // Que exploten donde se vean: arriba de la pantalla gigante si hay lugar (celu parado) o a los costados (acostado).
+        const z = d.z ?? -10, c = this.camara.position, lejos = c.z - z, tg = Math.tan(THREE.MathUtils.degToRad(this.camara.fov / 2));
+        const arribaPantalla = c.y + (2.8 - c.y) * lejos / (c.z + 1.75), techo = c.y + lejos * tg * .82;
+        const anchoPantalla = 1.6 * lejos / (c.z + 1.75), borde = lejos * tg * this.camara.aspect * .85;
+        let x, y;
+        if (techo - arribaPantalla > 1.1) { x = azar(-borde, borde) * .8; y = azar(arribaPantalla + .6, techo); }
+        else { x = (Math.random() < .5 ? -1 : 1) * azar(Math.min(anchoPantalla + .9, borde - .4), borde); y = azar(Math.max(1.6, techo - 2.6), techo - .3); }
+        this.#chispa(x * .92, y - 2.3, z, x * .08 / .65, 4.2, 0, .65, '#fff1c4', 1);
+      }
+      if (d.tipo === 'fuente') {
+        for (const [x, y, z] of d.puntos) for (let k = 0; k < (this.liviano ? 1 : 2); k++) {
+          if (Math.random() > ganas * .9) continue;
+          this.#chispa(x + azar(-.03, .03), y, z, azar(-.35, .35), azar(2.4, 3.4), azar(-.3, .3), azar(.7, 1.1), Math.random() < .6 ? '#fff1b0' : '#ffb347');
+        }
+      }
+    }
+    const p = this.posF, v = this.velF, c = this.colF, b = this.baseF;
+    let algo = false;
+    for (let i = 0; i < n; i++) {
+      const tipo = this.tipoF[i];
+      if (!tipo) continue;
+      algo = true;
+      const j = i * 3;
+      this.vidaF[i] -= dt;
+      if (this.vidaF[i] <= 0) {
+        const x = p[j], y = p[j + 1], z = p[j + 2];
+        this.tipoF[i] = 0; c[j] = c[j + 1] = c[j + 2] = 0; p[j + 1] = -100;
+        if (tipo === 1) this.explotar(x, y, z);
+        continue;
+      }
+      if (tipo === 1) {                                           // el cohete sube y deja una estela finita
+        p[j] += v[j] * dt; p[j + 1] += v[j + 1] * dt; v[j + 1] -= 2 * dt;
+        c[j] = b[j]; c[j + 1] = b[j + 1]; c[j + 2] = b[j + 2];
+        continue;
+      }
+      v[j] *= 1 - dt * 1.4; v[j + 1] = v[j + 1] * (1 - dt * 1.4) - 1.6 * dt; v[j + 2] *= 1 - dt * 1.4;
+      p[j] += v[j] * dt; p[j + 1] += v[j + 1] * dt; p[j + 2] += v[j + 2] * dt;
+      const vida = this.vidaF[i] / this.largoF[i], f = vida * (vida > .35 || Math.sin(i + this.t * 40) > 0 ? 1 : .2);
+      c[j] = b[j] * f; c[j + 1] = b[j + 1] * f; c[j + 2] = b[j + 2] * f;
+    }
+    this.nubeFuegos.visible = algo;
+    if (algo) { this.nubeFuegos.geometry.attributes.position.needsUpdate = this.nubeFuegos.geometry.attributes.color.needsUpdate = true; }
   }
 
   #sombraSimple(raiz) {
@@ -313,46 +683,22 @@ export class Escenario {
 
   cuadro(dt, pulso) {
     this.t += dt;
-    const t = this.t, beat = Math.abs(Math.sin(pulso * Math.PI)), a = this.animo;
+    const t = this.t, beat = Math.abs(Math.sin(pulso * Math.PI)), a = this.animoFijo ?? this.animo, l = this.luces;
     for (const m of [this.ella, this.el]) m?.mover(dt, pulso);
-    // Nieve
-    const p = this.geoNieve.attributes.position.array;
-    for (let k = 0; k < this.copos; k++) {
-      p[k * 3 + 1] -= (.16 + (k % 7) * .035) * dt;
-      p[k * 3] += Math.sin(t + k) * .0012;
-      if (p[k * 3 + 1] < -.5) p[k * 3 + 1] = 4.4;
-    }
-    this.geoNieve.attributes.position.needsUpdate = true;
-    for (const { m, h, color, i } of this.foquitos) {
-      const f = (i + Math.floor(pulso)) % 2 ? 1 : .4;
-      m.color.copy(color).multiplyScalar(f);
-      h.opacity = f * .75;
-    }
-    const s = Math.sin(pulso * Math.PI);
-    this.rosa.intensity = 30 + 14 * s;
-    this.celeste.intensity = 30 - 14 * s;
+    this.#moverAire(dt, t);
+    for (const tira of this.tiras) this.#pintarTira(tira, pulso + tira.desfase, .55 + .45 * Math.min(1, a * 1.4));
+    const s = Math.sin(pulso * Math.PI), sube = .75 + .35 * a;
+    this.rosa.intensity = (l.fuerzaCostados + l.fuerzaCostados * .47 * s) * sube;
+    this.celeste.intensity = (l.fuerzaCostados - l.fuerzaCostados * .47 * s) * sube;
     this.haces.forEach((h, i) => {
-      h.rotation.z = Math.sin(pulso * Math.PI / 4 + i * 1.7) * .42;
+      h.rotation.z = Math.sin(pulso * Math.PI / 4 + i * 1.7) * (.42 + .2 * a);
       h.rotation.x = -.25 + Math.sin(pulso * Math.PI / 8 + i) * .2;
-      h.material.opacity = .04 + .11 * a * (.5 + .5 * beat);
+      h.material.opacity = (.04 + .11 * a * (.5 + .5 * beat)) * l.hacesFuerza;
     });
-    this.decorado.cuadro?.({ t, dt, pulso, animo: a });
-    // Público: contento salta y agita las varitas; enojado se queda quieto y niega con la cabeza.
-    const o = this.muestra, feliz = Math.max(0, (a - .3) / .7), enojo = Math.max(0, (.35 - a) / .35);
-    this.lugares.forEach((l, i) => {
-      const y = l.y + beat * .11 * feliz * l.ganas, niega = Math.sin(t * 9 + l.f) * .035 * enojo, x = l.x + Math.sin(pulso * Math.PI / 2 + l.f * .15) * .04 * feliz + niega;
-      const poner = (parte, dx, dy, dz, rz = 0, e = 1) => {
-        o.position.set(x + dx, -.62 + y + dy, l.z + dz); o.rotation.set(0, 0, rz); o.scale.setScalar(e); o.updateMatrix();
-        this.partes[parte].setMatrixAt(i, o.matrix);
-      };
-      poner('cuerpo', 0, 0, 0);
-      poner('cabeza', niega, .38, 0);
-      poner('gorro', niega + .01, .555, 0, -.12, l.gorro ? 1 : .0001);
-      poner('pompon', niega + .04, .68, 0, 0, l.gorro ? 1 : .0001);
-      const agita = Math.sin(pulso * Math.PI + l.f * .2) * .5 * feliz;
-      poner('vara', l.s * .17 - agita * .1, .36 + .28 * feliz, 0, agita + l.s * -.1, feliz > .05 ? 1 : .0001);
-    });
-    for (const x of Object.values(this.partes)) x.instanceMatrix.needsUpdate = true;
+    this.decorado.cuadro?.({ t, dt, pulso, animo: a, beat, aspecto: this.camara.aspect, escenario: this });
+    this.#moverPublico(t, pulso, beat, a);
+    this.#moverFuegos(dt, a);
+    const o = this.muestra;
     if (this.confeti.visible) {
       this.vidaConfeti -= dt;
       this.datosConfeti.forEach((d, i) => {
@@ -365,9 +711,10 @@ export class Escenario {
       this.confeti.instanceMatrix.needsUpdate = true;
       if (this.vidaConfeti < 0) this.confeti.visible = false;
     }
-    // Cámara que flota apenas
+    // Cámara que flota apenas (cada lugar tiene su vaivén).
     if (!this.camaraLibre) {
-      this.camara.position.set(Math.sin(t * .21) * .28, this.mira + .35 + Math.sin(t * .33) * .05, this.lejos);
+      const c = this.decorado.camara ?? {}, va = c.vaiven ?? .28, ri = c.ritmo ?? 1;
+      this.camara.position.set(Math.sin(t * .21 * ri) * va, this.mira + (c.alto ?? .35) + Math.sin(t * .33 * ri) * .05, this.lejos);
       this.camara.lookAt(0, this.mira, 0);
     }
     this.render.render(this.escena, this.camara);

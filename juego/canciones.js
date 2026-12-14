@@ -1,4 +1,7 @@
-// Baja y descifra las canciones. La clave viene en el link (…/#clave) y queda guardada en el aparato.
+// Baja y descifra las canciones de ellos. La clave viene en el link (…/#clave) y queda guardada en el aparato.
+// Las arma herramientas/canciones/preparar.py y las cifra herramientas/empaquetar-canciones.mjs.
+import { pose } from '../comun/baile.js';
+
 let clave = null, indice = null, base = null;
 
 const bytes = (t) => Uint8Array.from(atob(t.replaceAll('-', '+').replaceAll('_', '/')), (x) => x.charCodeAt(0));
@@ -24,6 +27,16 @@ export async function abrirCanciones(carpeta, texto = location.hash.slice(1)) {
     return indice.map((x) => x.archivo);
   }
   return null;
+}
+
+/** Las canciones listas para el menú (sin el audio). Si el link no trae la clave, o no hay internet, una lista vacía. */
+export async function listaDeCanciones(carpeta) {
+  try {
+    const archivos = await abrirCanciones(carpeta) ?? [];
+    const lista = await Promise.all(archivos.filter((a) => a.endsWith('.json')).map(async (a) => JSON.parse(new TextDecoder().decode(await bajarCancion(a)))));
+    for (const c of lista) c.pasos = c.pasos.map((p) => ({ t: p.t, pose: pose(p.pose) })).filter((p) => p.pose);
+    return lista.sort((a, b) => a.titulo.localeCompare(b.titulo));
+  } catch (e) { console.warn('Sin las canciones:', e); return []; }
 }
 
 /** Los datos de una canción, listos para decodeAudioData. */
