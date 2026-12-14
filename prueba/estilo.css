@@ -1,4 +1,4 @@
-@font-face { font-family: Fredoka; src: url(fuentes/Fredoka.ttf); font-weight: 300 700; font-display: swap; }
+@font-face { font-family: Fredoka; src: url(../comun/fuentes/Fredoka.ttf); font-weight: 300 700; font-display: swap; }
 :root { --fondo: #10241f; --panel: #17352d; --texto: #fff6e6; --tenue: #b9cdbf; --rojo: #e2483d; --oro: #ffc94d; }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }

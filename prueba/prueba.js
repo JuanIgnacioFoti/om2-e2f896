@@ -1,6 +1,6 @@
-import { FilesetResolver, PoseLandmarker } from './lib/vision_bundle.js';
-import { POSES, HUESOS, P, puntosPose, repartir, cuerpoEntero, palabra } from './baile.js';
-import { MELODIA, ACORDES, notasEnSegundos, detectarNota, evaluarCanto, nombreNota, VOLUMEN_MIN } from './voz.js';
+import { FilesetResolver, PoseLandmarker } from '../comun/lib/vision_bundle.js';
+import { POSES, HUESOS, P, puntosPose, repartir, cuerpoEntero, palabra } from '../comun/baile.js';
+import { MELODIA, ACORDES, notasEnSegundos, detectarNota, evaluarCanto, nombreNota, VOLUMEN_MIN } from '../comun/voz.js';
 
 const $ = (id) => document.getElementById(id);
 const video = $('video'), lienzo = $('lienzo'), ctx = lienzo.getContext('2d');
@@ -28,12 +28,12 @@ const promedio = (l) => (l.length ? l.reduce((a, b) => a + b, 0) / l.length : 0)
 // ---------- Arranque ----------
 
 async function cargarDetector() {
-  const base = new URL('lib/wasm/', import.meta.url).href;
+  const base = new URL('../comun/lib/wasm/', import.meta.url).href;
   const archivos = { wasmLoaderPath: base + 'vision_wasm_internal.js', wasmBinaryPath: base + 'vision_wasm_internal.wasm' };
   for (const delegate of ['GPU', 'CPU']) {
     try {
       detector = await PoseLandmarker.createFromOptions(archivos, {
-        baseOptions: { modelAssetPath: new URL(`modelos/pose_${MODELO}.task`, import.meta.url).href, delegate },
+        baseOptions: { modelAssetPath: new URL(`../comun/modelos/pose_${MODELO}.task`, import.meta.url).href, delegate },
         runningMode: 'VIDEO', numPoses: 2,
         minPoseDetectionConfidence: 0.5, minPosePresenceConfidence: 0.5, minTrackingConfidence: 0.5,
       });

@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="es-UY">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="robots" content="noindex, nofollow">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#1a1436">
+<title>Las suplentes</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="estilo.css">
+<script type="importmap">{ "imports": { "three": "../comun/lib/three.module.js", "three/addons/": "../comun/lib/jsm/" } }</script>
+</head>
+<body>
+<div id="mundo"></div>
+<canvas id="hud"></canvas>
+
+<div id="marcador" hidden>
+  <div class="puntos" id="puntos-0"><b></b><span>0</span></div>
+  <div id="disfraz"><span>Disfraz</span><i><em></em></i></div>
+  <div class="puntos" id="puntos-1"><b></b><span>0</span></div>
+</div>
+<div id="globos" aria-hidden="true"></div>
+<div id="cartel" aria-live="polite"></div>
+<div id="palabra-0" class="palabra"></div>
+<div id="palabra-1" class="palabra"></div>
+<button id="salir" class="suave" hidden>Salir</button>
+
+<main id="titulo" class="pantalla abajo">
+  <h1>Las suplentes</h1>
+  <p>Taylor y Olivia no pueden cantar. Ustedes sí.</p>
+  <button id="empezar" disabled>Cargando…</button>
+</main>
+
+<section id="historia" class="pantalla abajo" hidden>
+  <p id="relato"></p>
+  <div class="fila"><button id="seguir">Seguir</button><button id="saltear" class="suave">Saltear</button></div>
+</section>
+
+<section id="elegir" class="pantalla" hidden>
+  <h2>¿Qué show hacemos?</h2>
+  <div class="opciones" id="modo">
+    <button data-v="show"><b>Show completo</b><small>Una canta, la otra baila, y cambian</small></button>
+    <button data-v="canto"><b>Solo karaoke</b><small>Cantan por turnos</small></button>
+    <button data-v="baile"><b>Solo baile</b><small>Las dos a la vez</small></button>
+  </div>
+  <div class="opciones chicas" id="jugadores">
+    <button data-v="2"><b>De a dos</b></button>
+    <button data-v="1"><b>Solo yo</b></button>
+  </div>
+  <div class="linea"><span id="lados"></span><button id="cambiar" class="suave">Cambiar</button></div>
+  <label class="linea"><span>Tengo auriculares puestos</span><input type="checkbox" id="auriculares"></label>
+  <h2>Canción</h2>
+  <div class="opciones" id="cancion"></div>
+  <p id="records"></p>
+  <button id="alescenario">¡Al escenario!</button>
+  <p id="estado" class="chico">La cámara y el micrófono se usan solo acá: no se graba ni se manda nada.</p>
+</section>
+
+<section id="final" class="pantalla" hidden>
+  <h2 id="titular"></h2>
+  <div id="estrellas"></div>
+  <p id="total"></p>
+  <div id="detalle"></div>
+  <div id="fotos"></div>
+  <p id="top" class="chico"></p>
+  <div class="fila">
+    <button id="otra">Otra vez</button>
+    <button id="menu" class="suave">Cambiar de show</button>
+    <button id="guardar" class="suave">Guardar fotos</button>
+  </div>
+  <p class="chico">También pueden levantar los brazos dos segundos para ir de nuevo.</p>
+  <p class="chico" id="datos"></p>
+</section>
+<script type="module" src="juego.js"></script>
+</body>
+</html>

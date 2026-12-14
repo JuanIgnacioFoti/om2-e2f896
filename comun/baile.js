@@ -22,6 +22,10 @@ export const POSES = [
   { nombre: 'Jarra', izq: [215, 325], der: [325, 215] },
   { nombre: 'Corazón gigante', izq: [130, 45], der: [50, 135] },
   { nombre: 'Manos arriba', izq: [95, 90], der: [85, 90] },
+  { nombre: 'Egipcio', izq: [180, 90], der: [0, 270] },
+  { nombre: 'Egipcio al revés', izq: [180, 270], der: [0, 90] },
+  { nombre: 'Taxi', izq: [215, 325], der: [80, 85] },
+  { nombre: 'Taxi para el otro lado', izq: [100, 95], der: [325, 215] },
 ];
 
 const VISIBLE = 0.5;
@@ -42,6 +46,15 @@ function diferencia(a, b) {
 /** De 0 a 1: perfecto hasta 18 grados de error, cero desde 65. */
 function puntosAngulo(error) {
   return Math.max(0, Math.min(1, (65 - error) / (65 - 18)));
+}
+
+export const pose = (nombre) => POSES.find((p) => p.nombre === nombre);
+
+/** Ángulos de los dos brazos en pantalla, para que el muñeco copie. Un brazo que no se ve devuelve null. */
+export function brazos(puntos, ancho, alto) {
+  const ve = (...ids) => ids.every((i) => (puntos[i].visibility ?? 1) >= VISIBLE);
+  const lado = (h, c, m) => (ve(h, c, m) ? [angulo(puntos[h], puntos[c], ancho, alto), angulo(puntos[c], puntos[m], ancho, alto)] : null);
+  return { izq: lado(P.hombroI, P.codoI, P.manoI), der: lado(P.hombroD, P.codoD, P.manoD) };
 }
 
 /** De 0 a 1: cuánto se parece el cuerpo a la pose. Un brazo que no se ve vale cero. */
