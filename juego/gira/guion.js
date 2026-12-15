@@ -9,12 +9,16 @@
 //   ['diario', 'titular', 'bajada']                  la nota del diario
 //
 // Cada fecha: id, dia, lugar, decorado (comun/decorados), cancion (id), modo ('show' | 'canto' | 'baile'),
-//   objetivo, antes, bien (3 estrellas o más), mal (menos de 3) y, si hace falta, viento (0 a 1) y sinDisfraz.
+//   propia (id de la canción de ellos que va si el link trae la clave; si no está, va «cancion», que es libre),
+//   objetivo, solo (el objetivo si juega una sola persona), fijo (si una canta siempre y la otra solo baila), antes, bien (3 estrellas o más), mal (menos de 3) y, si hace falta,
+//   viento (0 a 1) y sinDisfraz. En los mensajes, {cancion} es el título de la que toca.
 
 export const FECHAS = [
   {
-    id: 'estadio', dia: '21 de diciembre', lugar: 'El estadio', decorado: 'estadio', cancion: 'jingle-bells', modo: 'show',
+    id: 'estadio', dia: '21 de diciembre', lugar: 'El estadio', decorado: 'estadio', cancion: 'jingle-bells', propia: 'christmas-tree-farm', modo: 'show',
     objetivo: 'Una canta y la otra baila, y después cambian. Que nadie se dé cuenta.',
+    solo: 'De a uno: cantás y bailás a la vez. Que nadie se dé cuenta.',
+    fijo: 'Una canta y la otra baila, toda la canción. Que nadie se dé cuenta.',
     antes: [
       ['sistema', 'Taylor creó el grupo «S.O.S. gira 🎄»'],
       ['sistema', 'Taylor los agregó'],
@@ -50,8 +54,9 @@ export const FECHAS = [
     ],
   },
   {
-    id: 'playa', dia: '22 de diciembre', lugar: 'La playa', decorado: 'playa', cancion: 'deck-the-halls', modo: 'baile', viento: 1,
+    id: 'playa', dia: '22 de diciembre', lugar: 'La playa', decorado: 'playa', cancion: 'deck-the-halls', propia: 'shake-it-off', modo: 'baile', viento: 1,
     objetivo: 'Sin micrófonos: las dos bailan toda la canción. Agárrense las pelucas.',
+    solo: 'Sin micrófonos: bailás toda la canción. Agarrate la peluca.',
     antes: [
       ['manager', 'Buen día. Hoy, playa. 38 grados. Les recuerdo que las pelucas son de acrílico.'],
       ['olivia', 'yo me derrito solo de leerlo'],
@@ -79,15 +84,16 @@ export const FECHAS = [
     ],
   },
   {
-    id: 'tele', dia: '23 de diciembre', lugar: 'La tele en vivo', decorado: 'tele', cancion: 'noche-de-paz', modo: 'canto',
+    id: 'tele', dia: '23 de diciembre', lugar: 'La tele en vivo', decorado: 'tele', cancion: 'noche-de-paz', propia: 'take-me-home', modo: 'canto',
     objetivo: 'Solo karaoke, por turnos. En vivo y sin playback.',
+    solo: 'Solo karaoke: cantás toda la canción. En vivo y sin playback.',
     antes: [
       ['manager', 'Especial de Navidad. En vivo. Cuarenta millones de personas.'],
       ['taylor', '¿Con playback?'],
       ['manager', 'Sin playback. La conductora sospecha algo y pidió una lenta, «para escuchar bien las voces».'],
       ['olivia', 'bueno fue un gusto conocerlos a todos'],
-      ['manager', 'Noche de paz. Cantan por turnos, sin bailar, quietitas.'],
-      ['ustedes', 'La sabemos desde chicos', '¿Cómo era la segunda parte?'],
+      ['manager', '«{cancion}». Cantan por turnos, sin bailar, quietitas.'],
+      ['ustedes', 'La sabemos de memoria', '¿Cómo era la segunda parte?'],
       ['taylor', 'Respiren con la panza. Y si desafinan, lloren. Parece emoción.'],
       ['audio', 'olivia', '0:04', 'Un carraspeo. Un té. Nada.'],
       ['olivia', 'casi'],
@@ -108,8 +114,9 @@ export const FECHAS = [
     ],
   },
   {
-    id: 'nochebuena', dia: '24 de diciembre', lugar: 'Nochebuena', decorado: 'nochebuena', cancion: 'we-wish-you', modo: 'show', sinDisfraz: true,
+    id: 'nochebuena', dia: '24 de diciembre', lugar: 'Nochebuena', decorado: 'nochebuena', cancion: 'we-wish-you', propia: 'lover', modo: 'show', sinDisfraz: true,
     objetivo: 'El último show, sin disfraz. Es su momento.',
+    solo: 'El último show, sin disfraz. Es tu momento.',
     antes: [
       ['audio', 'taylor', '0:02', '«¡Hola!»'],
       ['olivia', 'TAYLOR'],

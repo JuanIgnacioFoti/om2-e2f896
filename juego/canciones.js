@@ -1,6 +1,6 @@
 // Baja y descifra las canciones de ellos. La clave viene en el link (…/#clave) y queda guardada en el aparato.
 // Las arma herramientas/canciones/preparar.py y las cifra herramientas/empaquetar-canciones.mjs.
-import { pose } from '../comun/baile.js';
+import { armarCoreo } from '../comun/coreo.js';
 
 let clave = null, indice = null, base = null;
 
@@ -29,14 +29,26 @@ export async function abrirCanciones(carpeta, texto = location.hash.slice(1)) {
   return null;
 }
 
-/** Las canciones listas para el menú (sin el audio). Si el link no trae la clave, o no hay internet, una lista vacía. */
+/**
+ * Las canciones para el menú: { id, titulo, de, grupo, dura, archivo }. Lo demás (letra, notas, coreo) se baja al elegirla, con
+ * completarCancion. Si el link no trae la clave, o no hay internet, una lista vacía.
+ */
 export async function listaDeCanciones(carpeta) {
   try {
-    const archivos = await abrirCanciones(carpeta) ?? [];
-    const lista = await Promise.all(archivos.filter((a) => a.endsWith('.json')).map(async (a) => JSON.parse(new TextDecoder().decode(await bajarCancion(a)))));
-    for (const c of lista) c.pasos = c.pasos.map((p) => ({ t: p.t, pose: pose(p.pose) })).filter((p) => p.pose);
+    if (!await abrirCanciones(carpeta)) return [];
+    const jsons = indice.filter((x) => x.archivo.endsWith('.json'));
+    const lista = await Promise.all(jsons.map((x) => (x.datos ? { ...x.datos, archivo: x.archivo } : completarCancion({ archivo: x.archivo }))));
     return lista.sort((a, b) => a.titulo.localeCompare(b.titulo));
   } catch (e) { console.warn('Sin las canciones:', e); return []; }
+}
+
+/** Le suma a una canción del menú todo lo que hace falta para tocarla. Las de Navidad ya vienen completas. */
+export async function completarCancion(c) {
+  if (c.notas) return c;
+  const d = JSON.parse(new TextDecoder().decode(await bajarCancion(c.archivo)));
+  d.pasos = armarCoreo(d);
+  d.renglones.forEach((r, i) => { for (let k = r.desde; k < r.hasta; k++) d.notas[k].renglon = i; });   // al cerrar cada uno, el juego dice cómo salió
+  return Object.assign(c, d);
 }
 
 /** Los datos de una canción, listos para decodeAudioData. */

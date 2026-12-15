@@ -11,7 +11,7 @@ export function cerca(midi, objetivo) {
 }
 
 export class PuntajeCanto {
-  /** notas: [{ inicio, fin, midi, … }] en segundos, ordenadas. */
+  /** notas: [{ inicio, fin, midi, … }] en segundos, ordenadas. Las que traen «libre» (habladas) no cuentan para el promedio. */
   constructor(notas) {
     this.notas = notas;
     this.suma = notas.map(() => new Float32Array(ATRASOS.length));
@@ -27,7 +27,7 @@ export class PuntajeCanto {
     while (this.desde < this.notas.length && t - ATRASOS.at(-1) > this.notas[this.desde].fin) {
       const n = this.notas[this.desde], dura = n.fin - n.inicio;
       const puntos = Math.min(1, Math.max(...this.suma[this.desde]) / (dura * HACE_FALTA));
-      const peso = Math.sqrt(dura);
+      const peso = n.libre ? 0 : Math.sqrt(dura);
       this.total += puntos * peso;
       this.peso += peso;
       salida.push({ i: this.desde++, puntos });

@@ -1,0 +1,77 @@
+/* El menú de canciones del show libre (menu-canciones.js). */
+.mc { --alto-lista: min(300px, 40dvh); }
+.mc-barra { display: flex; gap: 8px; margin-bottom: 8px; }
+.mc-buscar { flex: 1; min-width: 0; font: 500 17px Fredoka, sans-serif; color: var(--crema); background: #15102e; border: 2px solid #4b3d8a;
+  border-radius: 12px; padding: 9px 12px 9px 36px; user-select: text; -webkit-user-select: text;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23c3b9e6' stroke-width='2.4' stroke-linecap='round'%3E%3Ccircle cx='10.5' cy='10.5' r='6.5'/%3E%3Cpath d='M15.5 15.5 21 21'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-size: 18px; background-position: 11px center; }
+.mc-buscar::placeholder { color: #8f84bd; }
+.mc-buscar:focus { border-color: var(--oro); outline: none; }
+.mc-buscar::-webkit-search-cancel-button { filter: invert(1) opacity(.6); }
+.mc-sorpresa { flex: none; padding: 8px 16px; font-size: 17px; background: #3d3173; }
+.mc-sorpresa:hover { background: #4b3d8a; }
+
+/* Los filtros: en la compu, en dos renglones si hace falta; en el celu, una tira que se corre con el dedo. */
+.mc-filtros { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 -4px 8px; padding: 2px 4px; }
+.mc-filtros::-webkit-scrollbar { display: none; }
+.mc-filtro { flex: none; font-size: 15px; font-weight: 600; padding: 6px 12px; border-radius: 99px; background: #2a2058; color: var(--tenue); white-space: nowrap; }
+.mc-filtro span { margin-left: 6px; font-size: 13px; opacity: .75; font-variant-numeric: tabular-nums; }
+.mc-filtro:hover { background: #3e317d; }
+.mc-filtro[aria-pressed="true"] { background: var(--oro); color: #2a1c00; }
+
+/* La lista, con su propio scroll. */
+.mc-lista { position: relative; display: flex; flex-direction: column; gap: 6px; max-height: var(--alto-lista); overflow-y: auto;
+  padding: 3px 4px 3px 3px; margin: 0 -4px 0 -3px; scrollbar-width: thin; scrollbar-color: #5a4a9e transparent; -webkit-overflow-scrolling: touch; }
+.mc-fila { display: flex; gap: 6px; align-items: stretch; }
+.mc-fila.mc-salio .mc-cancion { animation: mc-salio .9s ease-out; }
+@keyframes mc-salio { 0%, 40% { background: #6a54c4; } 100% { background: #44368c; } }
+
+.mc-cancion { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; text-align: left; padding: 8px 12px; background: #33286a;
+  border: 3px solid transparent; border-radius: 12px; }
+.mc-cancion:hover { background: #3e317d; }
+.mc-cancion.elegido { border-color: var(--oro); background: #44368c; }
+.mc-cancion:focus-visible, .mc-corazon:focus-visible, .mc-filtro:focus-visible { outline: 3px solid #fff; outline-offset: 1px; }
+.mc-textos { flex: 1; min-width: 0; }
+.mc-textos b, .mc-textos small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mc-textos b { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+.mc-textos b { font-size: 18px; line-height: 1.2; }
+.mc-textos small { font-size: 14px; font-weight: 400; color: var(--tenue); line-height: 1.25; }
+.mc-record { flex: none; text-align: right; font-size: 16px; font-weight: 700; color: var(--oro); font-variant-numeric: tabular-nums; line-height: 1.1; }
+.mc-record small { display: block; font-size: 11px; font-weight: 500; color: var(--tenue); text-transform: uppercase; letter-spacing: .06em; }
+.mc-record.mc-nueva { font-size: 12px; font-weight: 600; color: #b8f0cf; background: #1f5a3d; border-radius: 99px; padding: 3px 9px; }
+
+.mc-corazon { flex: none; width: 44px; padding: 0; display: grid; place-items: center; background: transparent; border-radius: 12px; color: #7e70b8; }
+.mc-corazon:hover { background: #2a2058; color: #ff8fa3; }
+.mc-corazon svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; }
+.mc-corazon.si { color: #ff5f7e; }
+.mc-corazon.si svg { fill: currentColor; }
+.mc-corazon.late svg { animation: mc-late .4s ease-out; }
+@keyframes mc-late { 40% { transform: scale(1.35); } }
+
+.mc-vacio { margin: 10px 0 4px; color: var(--tenue); font-size: 16px; text-align: center; }
+
+/* Solo las de Navidad: entran todas, de a dos por fila. */
+.mc-pocas .mc-lista { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); max-height: none; overflow: visible; }
+
+@media (max-height: 480px), (max-width: 600px) {
+  .mc-filtros { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none;
+    mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
+}
+@media (max-height: 480px) {
+  .mc { --alto-lista: max(150px, 46dvh); }
+  .mc-barra { margin-bottom: 6px; }
+  .mc-buscar { font-size: 16px; padding-top: 6px; padding-bottom: 6px; }
+  .mc-sorpresa { padding: 6px 12px; font-size: 16px; }
+  .mc-filtros { margin-bottom: 6px; }
+  .mc-filtro { padding: 4px 11px; font-size: 14px; }
+  .mc-cancion { padding: 5px 10px; }
+  .mc-textos b { font-size: 16px; } .mc-textos small { font-size: 13px; }
+  .mc-pocas .mc-lista { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+}
+@media (max-width: 480px) {
+  .mc-barra { gap: 6px; }
+  .mc-buscar { font-size: 16px; padding-left: 32px; background-position: 9px center; }
+  .mc-sorpresa { padding: 8px 10px; font-size: 16px; }
+  .mc-textos b { font-size: 17px; }
+}
+@media (prefers-reduced-motion: reduce) { .mc-fila.mc-salio .mc-cancion, .mc-corazon.late svg { animation: none; } }

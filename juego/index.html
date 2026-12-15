@@ -11,6 +11,7 @@
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="estilo.css">
 <link rel="stylesheet" href="gira/gira.css">
+<link rel="stylesheet" href="menu-canciones.css">
 <script type="importmap">{ "imports": { "three": "../comun/lib/three.module.js", "three/addons/": "../comun/lib/jsm/" } }</script>
 </head>
 <body>
@@ -58,7 +59,7 @@
 
 <section id="elegir" class="pantalla" hidden>
   <h2>Canción</h2>
-  <div class="opciones" id="cancion"></div>
+  <div id="cancion"></div>
   <h2>¿Qué hacen?</h2>
   <div class="opciones" id="modo">
     <button data-v="show"><b>Show completo</b><small>Una canta, la otra baila, y cambian</small></button>
@@ -79,6 +80,11 @@
   <div class="opciones chicas" id="jugadores">
     <button data-v="2"><b>De a dos</b></button>
     <button data-v="1"><b>Solo yo</b></button>
+  </div>
+  <div class="opciones chicas" id="reparto">
+    <button data-v="turnos"><b>Se turnan</b></button>
+    <button data-v="ella"><b>Canta Taylor</b></button>
+    <button data-v="el"><b>Canta Olivia</b></button>
   </div>
   <div class="linea"><span id="lados"></span><button id="cambiar" class="suave">Cambiar</button></div>
   <label class="linea" id="con-auriculares"><span>Tengo auriculares puestos</span><input type="checkbox" id="auriculares"></label>

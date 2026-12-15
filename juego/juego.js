@@ -7,7 +7,8 @@ import { P, POSES, pose, puntosPose, brazos, palabra } from '../comun/baile.js';
 import { CamaraSimulada, vozSimulada } from './simulador.js';
 import { Hud } from './hud.js';
 import { TEMAS } from './temas/todos.js';
-import { listaDeCanciones, bajarCancion } from './canciones.js';
+import { listaDeCanciones, bajarCancion, completarCancion } from './canciones.js';
+import { pintarCanciones, cancionesDePrueba } from './menu-canciones.js';
 import { DECORADOS } from '../comun/decorados/todos.js';
 import { FECHAS } from './gira/guion.js';
 import { progreso, proxima, terminada, abierta, lugares, anotar } from './gira/progreso.js';
@@ -18,6 +19,8 @@ const url = new URLSearchParams(location.search);
 const AUTO = url.has('auto') ? Number(url.get('auto') || .9) : null;
 const CANCIONES = [...TEMAS];                    // las de ellos se suman adelante si el link trae la clave
 const cancionDe = (id) => CANCIONES.find((x) => x.id === id) ?? CANCIONES[0];
+/** La canción de una fecha de la gira: la de ellos si está, o la libre. */
+const cancionDeFecha = (f) => CANCIONES.find((x) => x.id === f.propia) ?? cancionDe(f.cancion);
 const mayuscula = (t) => t[0].toUpperCase() + t.slice(1);
 const limitar = (x, a, b) => Math.max(a, Math.min(b, x));
 const esperar = (s) => new Promise((ok) => setTimeout(ok, s * 1000));
@@ -36,8 +39,10 @@ const TITULARES_FINAL = ['El público los abrazó igual', 'Desafinaron con el co
 
 const leer = (k, x) => { try { return JSON.parse(localStorage.getItem(k)) ?? x; } catch { return x; } };
 const guardar = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* modo privado */ } };
-const op = { modo: 'show', jugadores: 2, alReves: false, auriculares: false, cancion: CANCIONES[0].id, decorado: 'estadio', ...leer('opciones', {}) };
-const claveRecord = ({ cancion, modo }) => `${cancion}|${modo}|${op.jugadores}`;
+const op = { modo: 'show', jugadores: 2, reparto: 'turnos', alReves: false, auriculares: false, cancion: CANCIONES[0].id, decorado: 'estadio', ...leer('opciones', {}) };
+/** Quién canta toda la canción ('ella' o 'el') mientras el otro solo baila, o null si se van turnando. */
+const cantaSiempre = (modo) => (modo === 'show' && op.jugadores === 2 && op.reparto !== 'turnos' ? op.reparto : null);
+const claveRecord = ({ cancion, modo }) => `${cancion}|${modo}|${op.jugadores}${cantaSiempre(modo) ? '|fijo' : ''}`;
 /** Lo que se toca ahora: sale del menú (show libre) o de una fecha de la gira. */
 const planLibre = () => ({ fecha: null, cancion: op.cancion, modo: op.modo, decorado: op.decorado, viento: 0, sinDisfraz: false });
 let plan = planLibre();
@@ -158,7 +163,7 @@ function verGira() {
     b.disabled = !si;
     b.className = i === sigue ? 'sigue' : '';
     const estado = Object.assign(document.createElement('span'), { innerHTML: hecha ? `${'★'.repeat(hecha.estrellas)}<i>${'★'.repeat(5 - hecha.estrellas)}</i>` : si ? '¡Hoy!' : '' });
-    b.append(Object.assign(document.createElement('b'), { textContent: f.lugar }), Object.assign(document.createElement('small'), { textContent: si ? `${f.dia} · ${cancionDe(f.cancion).titulo}` : f.dia }), estado);
+    b.append(Object.assign(document.createElement('b'), { textContent: f.lugar }), Object.assign(document.createElement('small'), { textContent: si ? `${f.dia} · ${cancionDeFecha(f).titulo}` : f.dia }), estado);
     b.onclick = () => { musica.tic(true); antesDe(f); };
     li.append(b);
     return li;
@@ -177,17 +182,17 @@ const GESTOS = ['Jarra', 'Manos arriba', 'Cactus', 'Festejo'].map(pose);
 let gesto = null;
 
 async function antesDe(f) {
-  plan = { fecha: f, cancion: f.cancion, modo: f.modo, decorado: f.decorado, viento: f.viento ?? 0, sinDisfraz: !!f.sinDisfraz };
+  const suya = cancionDeFecha(f);
+  plan = { fecha: f, cancion: suya.id, modo: f.modo, decorado: f.decorado, viento: f.viento ?? 0, sinDisfraz: !!f.sinDisfraz };
   esc.ponerDecorado(f.decorado);
   esc.cartel(f.lugar.toUpperCase());
   [esc.ella, esc.el].forEach((m) => { m.viento = plan.viento; });
   pantalla('chat');
-  await chatear(f.antes, { titulo: 'S.O.S. gira 🎄', boton: '¡Vamos!', rapido: AUTO !== null, alLlegar: reaccionar, alElegir: () => musica.tic(true) });
+  await chatear(f.antes.map((m) => m.map((x) => x.replace('{cancion}', suya.titulo))), { titulo: 'S.O.S. gira 🎄', boton: '¡Vamos!', rapido: AUTO !== null, alLlegar: reaccionar, alElegir: () => musica.tic(true) });
   musica.logro();
   quienes('previa');
   sinDisfraz(plan.sinDisfraz);
-  $('previa-titulo').textContent = `${f.lugar} · ${cancionDe(f.cancion).titulo}`;
-  $('previa-objetivo').textContent = f.objetivo;
+  $('previa-titulo').textContent = `${f.lugar} · ${suya.titulo}`;
   pantalla('previa');
   pintarMenu();
 }
@@ -224,10 +229,15 @@ function verFin() {
 }
 
 function pintarMenu() {
-  for (const g of ['modo', 'jugadores', 'cancion', 'decorado']) {
+  menuCanciones();
+  const modo = plan.fecha ? plan.modo : op.modo;
+  $('reparto').hidden = modo !== 'show' || op.jugadores === 1;
+  for (const b of $('reparto').children) if (b.dataset.v !== 'turnos') b.firstChild.textContent = `Canta ${nombre(b.dataset.v)}`;
+  for (const g of ['modo', 'jugadores', 'reparto', 'decorado']) {
     [...$(g).children].forEach((b) => { const si = b.dataset.v === String(op[g]); b.classList.toggle('elegido', si); b.setAttribute('aria-pressed', si); });
   }
   const izq = op.alReves ? 'el' : 'ella', der = op.alReves ? 'ella' : 'el';
+  if (plan.fecha) $('previa-objetivo').textContent = (op.jugadores === 1 ? plan.fecha.solo : cantaSiempre(modo) && plan.fecha.fijo) || plan.fecha.objetivo;
   $('lados').textContent = op.jugadores === 2 ? `A la izquierda, ${nombre(izq)}. A la derecha, ${nombre(der)}.` : `${plan.sinDisfraz ? 'Canta' : 'Sos'} ${nombre(izq)}.`;
   $('con-auriculares').hidden = etapa === 'previa' && plan.modo === 'baile';
   $('auriculares').checked = op.auriculares;
@@ -239,15 +249,24 @@ function pintarMenu() {
 }
 
 function sumarCanciones(suyas) {
+  // ?canciones=prueba suma 44 inventadas (suenan como las de Navidad) para probar el menú sin las de ellos.
+  if (url.get('canciones') === 'prueba') {
+    suyas = [...suyas, ...cancionesDePrueba().map((c, i) => ({ ...TEMAS[i % TEMAS.length], ...c }))].sort((a, b) => a.titulo.localeCompare(b.titulo));
+  }
   CANCIONES.unshift(...suyas);
   if (suyas.length && !leer('opciones', {}).cancion) op.cancion = suyas[0].id;
   if (!CANCIONES.some((c) => c.id === op.cancion)) op.cancion = CANCIONES[0].id;
-  $('cancion').replaceChildren(...CANCIONES.map((c) => {
-    const b = document.createElement('button');
-    b.dataset.v = c.id;
-    b.append(Object.assign(document.createElement('b'), { textContent: c.titulo }), Object.assign(document.createElement('small'), { textContent: c.de }));
-    return b;
-  }));
+  menuCanciones();
+}
+
+/** El menú de canciones (menu-canciones.js), con el récord de cada una en el modo y con los jugadores de ahora. */
+function menuCanciones() {
+  const records = leer('records', {});
+  pintarCanciones($('cancion'), CANCIONES, {
+    elegida: op.cancion,
+    recordDe: (id) => records[claveRecord({ cancion: id, modo: op.modo })]?.[0]?.puntos.toLocaleString('es-UY') ?? null,
+    alElegir: (id) => { op.cancion = id; musica?.tic(true); pintarMenu(); },
+  });
 }
 
 let enMemoria = { id: null, audio: null };         // una sola: cada una ocupa unos 40 MB
@@ -257,7 +276,7 @@ async function traerAudio(c) {
   enMemoria = { id: null, audio: null };
   enMemoria = { audio: await audio.decodeAudioData(await bajarCancion(c.audio)), id: c.id };
 }
-for (const g of ['modo', 'jugadores', 'cancion', 'decorado']) {
+for (const g of ['modo', 'jugadores', 'reparto', 'decorado']) {
   $(g).addEventListener('click', (ev) => {
     const b = ev.target.closest('button');
     if (!b || b.disabled) return;
@@ -276,7 +295,7 @@ async function preparar() {
   botones.forEach((b) => { b.disabled = true; });
   try {
     const canta = plan.modo !== 'baile', baila = plan.modo !== 'canto', c = cancionDe(plan.cancion);
-    const bajando = traerAudio(c).then(() => null, (e) => e);
+    const bajando = completarCancion(c).then(traerAudio).then(() => null, (e) => e);
     if (AUTO === null) {
       if (!navigator.mediaDevices?.getUserMedia) throw new Error('este navegador no deja usar la cámara. Abrilo en Safari o en Chrome');
       if (canta) {
@@ -351,8 +370,10 @@ async function ubicarse(baila) {
 
 // ---------- El show ----------
 
-/** De a unos renglones: primero Taylor, después Olivia. */
+/** De a unos renglones: primero Taylor, después Olivia. Si eligieron que cante siempre la misma persona, es esa. */
 const turno = (c, t) => {
+  const siempre = cantaSiempre(plan.modo);
+  if (siempre) return siempre;
   let r = c.renglones.findIndex((x) => t < x.fin);
   if (r < 0) r = c.renglones.length - 1;
   return (c.renglones[r].turno ?? Math.floor(r / c.turnos)) % 2 ? 'el' : 'ella';
@@ -363,9 +384,10 @@ function empezarShow() {
   const gente = op.jugadores === 2 ? [izq, der] : [izq];
   const solo = op.jugadores === 1;
   show = { c, gente, solo, disfraz: .62, proxima: 0, pulso: -1, canto: {}, baile: {}, fotos: [], alturas: [], letraAlto: 120, ultimoTurno: null, racha: 0 };
+  const siempre = cantaSiempre(plan.modo);
   for (const g of gente) {
-    if (plan.modo !== 'baile') show.canto[g] = new PuntajeCanto(c.notas.filter((n) => solo || turno(c, n.inicio) === g));
-    if (plan.modo !== 'canto') show.baile[g] = new PuntajeBaile(c.pasos.filter((p) => solo || plan.modo === 'baile' || turno(c, p.t) !== g));
+    if (plan.modo !== 'baile' && (!siempre || siempre === g)) show.canto[g] = new PuntajeCanto(c.notas.filter((n) => solo || turno(c, n.inicio) === g));
+    if (plan.modo !== 'canto' && siempre !== g) show.baile[g] = new PuntajeBaile(c.pasos.filter((p) => solo || plan.modo === 'baile' || turno(c, p.t) !== g));
   }
   ['puntos-0', 'puntos-1'].forEach((id, i) => {
     const g = gente[i];
@@ -475,11 +497,12 @@ function cuadroShow(dt) {
   s.gente.forEach((g, i) => {
     const otro = s.gente.length === 1 ? 0 : i, color = g === 'ella' ? '#ffcf5a' : '#c39bff';
     for (const x of s.canto[g]?.cuadro(t, dt, nota?.midi ?? null) ?? []) {
-      sumar(g, x.puntos, .034);
       const n = s.canto[g].notas[x.i], sigue = s.canto[g].notas[x.i + 1];
-      (s.renglon ??= []).push(x.puntos);
+      s.renglon ??= [];
+      if (!n.libre) { sumar(g, x.puntos, .034); s.renglon.push(x.puntos); }
       if (!sigue || sigue.renglon !== n.renglon) {        // fin del renglón: una palabra
         const p = s.renglon.reduce((a, b) => a + b, 0) / s.renglon.length;
+        if (!s.renglon.length) continue;
         s.renglon = [];
         decir(otro, palabra(p), color);
         if (p > .8 && Math.random() < .5) musica.festejar(.45);

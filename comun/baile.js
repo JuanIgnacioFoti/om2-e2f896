@@ -26,6 +26,18 @@ export const POSES = [
   { nombre: 'Egipcio al revés', izq: [180, 270], der: [0, 90] },
   { nombre: 'Taxi', izq: [215, 325], der: [80, 85] },
   { nombre: 'Taxi para el otro lado', izq: [100, 95], der: [325, 215] },
+  { nombre: 'Bandeja', izq: [250, 330], der: [275, 10] },
+  { nombre: 'Bandeja al revés', izq: [265, 170], der: [290, 210] },
+  { nombre: 'Timbre', izq: [205, 265], der: [300, 70] },
+  { nombre: 'Timbre al revés', izq: [240, 110], der: [335, 275] },
+  { nombre: 'Semáforo', izq: [265, 305], der: [35, 70] },
+  { nombre: 'Semáforo al revés', izq: [145, 110], der: [275, 235] },
+  { nombre: 'Remo', izq: [245, 150], der: [5, 235] },
+  { nombre: 'Remo al revés', izq: [175, 305], der: [295, 30] },
+  { nombre: 'Manija', izq: [135, 245], der: [5, 280] },
+  { nombre: 'Manija al revés', izq: [175, 260], der: [45, 295] },
+  { nombre: 'Corazón de bolsillo', izq: [175, 315], der: [5, 225] },
+  { nombre: 'Alitas', izq: [265, 150], der: [275, 30] },
 ];
 
 const VISIBLE = 0.5;
