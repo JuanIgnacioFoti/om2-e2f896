@@ -12,6 +12,8 @@
 //   propia (id de la canción de ellos que va si el link trae la clave; si no está, va «cancion», que es libre),
 //   objetivo, solo (el objetivo si juega una sola persona), fijo (si una canta siempre y la otra solo baila), antes, bien (3 estrellas o más), mal (menos de 3) y, si hace falta,
 //   viento (0 a 1) y sinDisfraz. En los mensajes, {cancion} es el título de la que toca.
+// bis: la segunda canción, si quieren (cancion y propia, igual que arriba), grito (lo que pide el público al terminar la
+//   primera) y mensajes (se suman al chat de después, antes del diario, solo si lo tocaron; tienen que ir bien con «bien» y con «mal»).
 
 export const FECHAS = [
   {
@@ -52,6 +54,13 @@ export const FECHAS = [
       ['olivia', 'a mi me pusieron que la barba me queda'],
       ['diario', '¿Eran ellas?', 'Un perito en pelucas lo pone en duda'],
     ],
+    bis: {
+      cancion: 'we-wish-you', propia: 'drop-dead', grito: 'El estadio entero grita: «¡Otra, otra!»',
+      mensajes: [
+        ['olivia', 'encima hicieron un bis. yo a esa hora ya estoy en el hotel'],
+        ['manager', 'El bis no estaba en el contrato. Se lo descuento del pan dulce.'],
+      ],
+    },
   },
   {
     id: 'playa', dia: '22 de diciembre', lugar: 'La playa', decorado: 'playa', cancion: 'deck-the-halls', propia: 'shake-it-off', modo: 'baile', viento: 1,
@@ -82,6 +91,13 @@ export const FECHAS = [
       ['olivia', 'mi peluca la encontro un pescador. dice que la devuelve el jueves'],
       ['diario', 'Rescatan una peluca del mar', '«Respiraba», asegura el guardavidas'],
     ],
+    bis: {
+      cancion: 'jingle-bells', propia: 'stupid-song', grito: 'Desde el agua gritan: «¡Otra, otra!»',
+      mensajes: [
+        ['taylor', '¿Un bis? ¿En la playa? ¿Con 38 grados?'],
+        ['manager', 'En la segunda canción las pelucas ya hacían la coreo solas.'],
+      ],
+    },
   },
   {
     id: 'tele', dia: '23 de diciembre', lugar: 'La tele en vivo', decorado: 'tele', cancion: 'noche-de-paz', propia: 'take-me-home', modo: 'canto',
@@ -112,6 +128,13 @@ export const FECHAS = [
       ['olivia', 'yo si llore'],
       ['diario', 'Un gallo se adelanta a la misa del gallo', 'El canal aclaró que no hubo animales en el estudio'],
     ],
+    bis: {
+      cancion: 'we-wish-you', propia: 'everything-has-changed', grito: 'La tribuna del estudio pide: «¡Otra, otra!»',
+      mensajes: [
+        ['manager', 'Con el bis nos pasamos del horario. Levantaron el noticiero.'],
+        ['olivia', 'era malo el noticiero'],
+      ],
+    },
   },
   {
     id: 'nochebuena', dia: '24 de diciembre', lugar: 'Nochebuena', decorado: 'nochebuena', cancion: 'we-wish-you', propia: 'lover', modo: 'show', sinDisfraz: true,
@@ -153,5 +176,12 @@ export const FECHAS = [
       ['sistema', 'Taylor cambió el nombre del grupo a «Las titulares 🎄»'],
       ['taylor', 'Feliz Navidad, titulares.'],
     ],
+    bis: {
+      cancion: 'jingle-bells', propia: 'honeybee', grito: 'Nadie se quiere ir: «¡Otra, otra!»',
+      mensajes: [
+        ['olivia', 'el bis lo cante entero desde el camarin. con voz y todo'],
+        ['taylor', 'Yo hice los coros. Nadie me los pidió.'],
+      ],
+    },
   },
 ];

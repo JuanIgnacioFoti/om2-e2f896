@@ -11,7 +11,7 @@ import { listaDeCanciones, bajarCancion, completarCancion } from './canciones.js
 import { pintarCanciones, cancionesDePrueba } from './menu-canciones.js';
 import { DECORADOS } from '../comun/decorados/todos.js';
 import { FECHAS } from './gira/guion.js';
-import { progreso, proxima, terminada, abierta, lugares, anotar } from './gira/progreso.js';
+import { progreso, proxima, terminada, abierta, lugares, anotar, puntosDeFecha } from './gira/progreso.js';
 import { chatear } from './gira/chat.js';
 
 const $ = (id) => document.getElementById(id);
@@ -20,7 +20,7 @@ const AUTO = url.has('auto') ? Number(url.get('auto') || .9) : null;
 const CANCIONES = [...TEMAS];                    // las de ellos se suman adelante si el link trae la clave
 const cancionDe = (id) => CANCIONES.find((x) => x.id === id) ?? CANCIONES[0];
 /** La canción de una fecha de la gira: la de ellos si está, o la libre. */
-const cancionDeFecha = (f) => CANCIONES.find((x) => x.id === f.propia) ?? cancionDe(f.cancion);
+const cancionDeFecha = (f) => CANCIONES.find((x) => x.id === f.propia) ?? cancionDe(f.cancion);     // sirve igual para el bis de la fecha
 const mayuscula = (t) => t[0].toUpperCase() + t.slice(1);
 const limitar = (x, a, b) => Math.max(a, Math.min(b, x));
 const esperar = (s) => new Promise((ok) => setTimeout(ok, s * 1000));
@@ -34,6 +34,7 @@ const MAL_FINAL = ['¡Vamos que se puede!', '¡No importa, sigan!', '¡Los quere
 const TITULARES = ['Los sacaron del escenario a las risas', 'Seguridad los está buscando', 'La señora de la fila 3 sospecha algo',
   'Casi nadie se dio cuenta', '¡Convencieron a todo el estadio!', '¡Ni Taylor y Olivia lo hacían así!'];
 const TITULARES_FINAL = ['El público los abrazó igual', 'Desafinaron con el corazón', 'Los aplaudieron de pie', '¡Se ganaron al estadio!', '¡Ya son titulares!', '¡Un show para contarles a los nietos!'];
+const TITULARES_BIS = ['El bis fue… cortito', 'Al bis le faltó ensayo', 'Un bis con mucha onda', '¡Un bis bien puesto!', '¡El bis fue lo mejor del show!', '¡No los dejan ir!'];
 
 // ---------- Lo que queda guardado en el aparato ----------
 
@@ -43,7 +44,7 @@ const op = { modo: 'show', jugadores: 2, reparto: 'turnos', alReves: false, auri
 /** Quién canta toda la canción ('ella' o 'el') mientras el otro solo baila, o null si se van turnando. */
 const cantaSiempre = (modo) => (modo === 'show' && op.jugadores === 2 && op.reparto !== 'turnos' ? op.reparto : null);
 const claveRecord = ({ cancion, modo }) => `${cancion}|${modo}|${op.jugadores}${cantaSiempre(modo) ? '|fijo' : ''}`;
-/** Lo que se toca ahora: sale del menú (show libre) o de una fecha de la gira. */
+/** Lo que se toca ahora: sale del menú (show libre) o de una fecha de la gira (con «hecho»: lo que ya lograron, para el chat de después). */
 const planLibre = () => ({ fecha: null, cancion: op.cancion, modo: op.modo, decorado: op.decorado, viento: 0, sinDisfraz: false });
 let plan = planLibre();
 const nombre = (g) => (plan.sinDisfraz ? { ella: 'ella', el: 'él' } : { ella: 'Taylor', el: 'Olivia' })[g];
@@ -163,7 +164,7 @@ function verGira() {
     b.disabled = !si;
     b.className = i === sigue ? 'sigue' : '';
     const estado = Object.assign(document.createElement('span'), { innerHTML: hecha ? `${'★'.repeat(hecha.estrellas)}<i>${'★'.repeat(5 - hecha.estrellas)}</i>` : si ? '¡Hoy!' : '' });
-    b.append(Object.assign(document.createElement('b'), { textContent: f.lugar }), Object.assign(document.createElement('small'), { textContent: si ? `${f.dia} · ${cancionDeFecha(f).titulo}` : f.dia }), estado);
+    b.append(Object.assign(document.createElement('b'), { textContent: f.lugar }), Object.assign(document.createElement('small'), { textContent: si ? `${f.dia} · ${cancionDeFecha(f).titulo}${hecha?.bis ? ' + bis' : ''}` : f.dia }), estado);
     b.onclick = () => { musica.tic(true); antesDe(f); };
     li.append(b);
     return li;
@@ -183,7 +184,7 @@ let gesto = null;
 
 async function antesDe(f) {
   const suya = cancionDeFecha(f);
-  plan = { fecha: f, cancion: suya.id, modo: f.modo, decorado: f.decorado, viento: f.viento ?? 0, sinDisfraz: !!f.sinDisfraz };
+  plan = { fecha: f, cancion: suya.id, modo: f.modo, decorado: f.decorado, viento: f.viento ?? 0, sinDisfraz: !!f.sinDisfraz, bis: false, hecho: null };
   esc.ponerDecorado(f.decorado);
   esc.cartel(f.lugar.toUpperCase());
   [esc.ella, esc.el].forEach((m) => { m.viento = plan.viento; });
@@ -198,11 +199,13 @@ async function antesDe(f) {
 }
 
 async function despuesDe(f) {
-  const r = window.__resultado, foto = show?.fotos.reduce((a, b) => (b.puntos > (a?.puntos ?? -1) ? b : a), null)?.c ?? null, ultima = f === FECHAS.at(-1);
+  const { estrellas: n, foto, bis } = plan.hecho, ultima = f === FECHAS.at(-1), mensajes = [...(n >= 3 ? f.bien : f.mal)];
+  if (bis) mensajes.splice(mensajes.findIndex((m) => m[0] === 'diario'), 0, ...f.bis.mensajes);
+  transmite = false;
   hud.limpiar();
   esc.cartel(f.lugar.toUpperCase());
   pantalla('chat');
-  await chatear(r.estrellas >= 3 ? f.bien : f.mal, { titulo: 'S.O.S. gira 🎄', boton: ultima ? 'Ver el álbum' : 'Seguir la gira', foto, rapido: AUTO !== null, alLlegar: reaccionar });
+  await chatear(mensajes, { titulo: 'S.O.S. gira 🎄', boton: ultima ? 'Ver el álbum' : 'Seguir la gira', foto: foto?.c ?? null, rapido: AUTO !== null, alLlegar: reaccionar });
   musica.logro();
   if (ultima) verFin(); else verGira();
 }
@@ -224,7 +227,7 @@ function verFin() {
       f.lugar, Object.assign(document.createElement('span'), { textContent: '★'.repeat(q?.estrellas ?? 0) }));
     return x;
   }));
-  $('total-gira').textContent = `${FECHAS.reduce((a, f) => a + (p[f.id]?.puntos ?? 0), 0).toLocaleString('es-UY')} puntos en toda la gira`;
+  $('total-gira').textContent = `${FECHAS.reduce((a, f) => a + puntosDeFecha(p[f.id]), 0).toLocaleString('es-UY')} puntos en toda la gira`;
   pantalla('fin');
 }
 
@@ -274,7 +277,14 @@ let enMemoria = { id: null, audio: null };         // una sola: cada una ocupa u
 async function traerAudio(c) {
   if (!c.audio || enMemoria.id === c.id) return;
   enMemoria = { id: null, audio: null };
-  enMemoria = { audio: await audio.decodeAudioData(await bajarCancion(c.audio)), id: c.id };
+  const datos = (adelanto.id === c.id && await adelanto.datos) || await bajarCancion(c.audio);
+  adelanto = { id: null, datos: null };
+  enMemoria = { audio: await audio.decodeAudioData(datos), id: c.id };
+}
+let adelanto = { id: null, datos: null };
+/** Baja el bis mientras miran el resultado, para que arranque enseguida. Si falla, se baja después como cualquiera. */
+function adelantar(c) {
+  if (c.archivo) adelanto = { id: c.id, datos: completarCancion(c).then(() => bajarCancion(c.audio)).catch(() => null) };
 }
 for (const g of ['modo', 'jugadores', 'reparto', 'decorado']) {
   $(g).addEventListener('click', (ev) => {
@@ -290,8 +300,10 @@ $('auriculares').onchange = (ev) => { op.auriculares = ev.target.checked; guarda
 
 // ---------- Subir al escenario ----------
 
+/** Devuelve true si llegaron al escenario. */
 async function preparar() {
-  const estado = $('estado'), botones = [$('alescenario'), $('subir'), $('otra')], volver = plan.fecha ? 'previa' : 'elegir';
+  const botones = ['alescenario', 'subir', 'otra', 'bis', 'menu'].map($), volver = plan.bis ? 'final' : plan.fecha ? 'previa' : 'elegir';
+  const avisar = (t) => { $('estado').textContent = $('estado-final').textContent = t; };
   botones.forEach((b) => { b.disabled = true; });
   try {
     const canta = plan.modo !== 'baile', baila = plan.modo !== 'canto', c = cancionDe(plan.cancion);
@@ -299,40 +311,50 @@ async function preparar() {
     if (AUTO === null) {
       if (!navigator.mediaDevices?.getUserMedia) throw new Error('este navegador no deja usar la cámara. Abrilo en Safari o en Chrome');
       if (canta) {
-        estado.textContent = 'Pidiendo permiso para el micrófono…';
+        avisar('Pidiendo permiso para el micrófono…');
         mic ??= new Microfono(audio);
         mic.auriculares = op.auriculares;
         await mic.abrir();
       }
       if (!cam.pista) {
-        estado.textContent = 'Pidiendo permiso para la cámara…';
+        avisar('Pidiendo permiso para la cámara…');
         // Para cantar solo no hace falta: si no dan permiso, sigue sin pantalla gigante.
         try { await cam.abrir(); } catch (e) { if (baila) throw e; }
       }
       if (baila && !conDetector) {
-        estado.textContent = 'Preparando al público (la primera vez tarda un poco)…';
+        avisar('Preparando al público (la primera vez tarda un poco)…');
         await cam.cargarDetector();
         conDetector = true;
         await cam.ajustarLuz();
       }
     }
-    if (c.audio && enMemoria.id !== c.id) estado.textContent = 'Bajando la canción…';
+    if (c.audio && enMemoria.id !== c.id) avisar('Bajando la canción…');
     if (await bajando) throw new Error('no se pudo bajar la canción. Fijate que haya internet y probá de nuevo');
     transmite = AUTO !== null || !!cam.pista;
     navigator.wakeLock?.request('screen').catch(() => {});
     await audio.resume();
-    estado.textContent = 'La cámara y el micrófono se usan solo acá: no se graba ni se manda nada.';
+    avisar('La cámara y el micrófono se usan solo acá: no se graba ni se manda nada.');
     await ubicarse(baila);
+    return true;
   } catch (e) {
     console.error(e);
-    quienes(volver);
+    if (volver !== 'final') quienes(volver);
     pantalla(volver);
-    estado.textContent = e.name === 'NotAllowedError' ? 'Falta el permiso de la cámara o del micrófono. Habilitalo en el navegador y probá de nuevo.'
-      : e.name === 'NotFoundError' ? 'No encontré una cámara o un micrófono conectados.' : `No arrancó: ${e.message || e}.`;
+    avisar(e.name === 'NotAllowedError' ? 'Falta el permiso de la cámara o del micrófono. Habilitalo en el navegador y probá de nuevo.'
+      : e.name === 'NotFoundError' ? 'No encontré una cámara o un micrófono conectados.' : `No arrancó: ${e.message || e}.`);
+    return false;
   } finally {
     botones.forEach((b) => { b.disabled = false; });
   }
 }
+
+/** La segunda canción de la fecha. Si no llega a arrancar, quedan en el resultado de la primera. */
+async function tocarBis() {
+  const primera = plan;
+  plan = { ...plan, cancion: cancionDeFecha(plan.fecha.bis).id, bis: true };
+  if (!await preparar()) plan = primera;
+}
+const faltaBis = () => !!plan.fecha && !plan.bis;
 
 const brazosArriba = (c) => c && Math.max(puntosPose(c, pose('Manos arriba'), cam.ancho, cam.alto), puntosPose(c, pose('Festejo'), cam.ancho, cam.alto)) > .62;
 
@@ -577,9 +599,9 @@ function terminar() {
   hud.limpiar();
   $('globos').replaceChildren();
   cartel('');
-  $('titular').textContent = (plan.sinDisfraz ? TITULARES_FINAL : TITULARES)[n];
+  $('titular').textContent = (plan.bis ? TITULARES_BIS : plan.sinDisfraz ? TITULARES_FINAL : TITULARES)[n];
   $('estrellas').innerHTML = '★'.repeat(n) + (n < 5 ? `<span>${'★'.repeat(5 - n)}</span>` : '');
-  $('total').innerHTML = `${total.toLocaleString('es-UY')} puntos${nuevo ? ' <mark>¡Récord!</mark>' : ''}`;
+  $('total').innerHTML = `${total.toLocaleString('es-UY')} puntos${plan.bis ? ' extra' : ''}${nuevo ? ' <mark>¡Récord!</mark>' : ''}`;
   $('detalle').replaceChildren(...por.map((p) => {
     const d = document.createElement('div');
     d.append(Object.assign(document.createElement('b'), { textContent: mayuscula(nombre(p.g)) }));
@@ -597,12 +619,27 @@ function terminar() {
   esc.animo = plan.sinDisfraz ? 1 : n / 5;
   if (n >= 3) { esc.tirarConfeti(); musica.festejar(1); } else if (n < 2 && !plan.sinDisfraz) musica.abuchear(.8);
   window.__resultado = { total, estrellas: n, por, detector: cam.donde, porSegundo: cam.porSegundo, demora: cam.demora };
+  const pide = faltaBis();
   if (plan.fecha) {
-    const f = s.fotos.reduce((a, b) => (b.puntos > (a?.puntos ?? -1) ? b : a), null);
-    anotar(plan.fecha.id, { puntos: total, estrellas: n, foto: f && achicar(f.c) });
+    const f = s.fotos.reduce((a, b) => (b.puntos > (a?.puntos ?? -1) ? b : a), null), antes = plan.bis ? plan.hecho : null;
+    const p = anotar(plan.fecha.id, { puntos: total, estrellas: n, foto: f && achicar(f.c), bis: plan.bis });
+    plan.hecho = { estrellas: Math.max(n, antes?.estrellas ?? 0), foto: antes?.foto ?? f, bis: plan.bis };     // lo que va al chat: el bis solo puede mejorarlo
+    if (plan.bis) $('top').textContent = `Con el bis, esta fecha suma ${puntosDeFecha(p[plan.fecha.id]).toLocaleString('es-UY')} puntos.`;
   }
-  $('menu').textContent = plan.fecha ? 'Ver qué dicen' : 'Elegir otra';
-  $('menu').className = plan.fecha ? '' : 'suave';
+  $('pide-bis').hidden = $('bis').hidden = !pide;
+  if (pide) {
+    const b = cancionDeFecha(plan.fecha.bis), quieren = n >= 2 || plan.sinDisfraz;
+    $('grito').textContent = quieren ? plan.fecha.bis.grito : 'Entre los silbidos, alguien grita: «¡Otra!»';
+    $('bis').querySelector('small').textContent = `${b.titulo}${b.de ? ` · ${b.de}` : ''}`;
+    if (quieren) musica.pedirOtra();
+    adelantar(b);
+  }
+  $('estado-final').textContent = '';
+  $('con-brazos').hidden = plan.modo === 'canto';
+  $('con-brazos').textContent = `También ${op.jugadores === 1 ? 'podés' : 'pueden'} levantar los brazos dos segundos para ${pide ? 'tocar otra' : 'ir de nuevo'}.`;
+  $('menu').textContent = pide ? 'Nos vamos' : plan.fecha ? 'Ver qué dicen' : 'Elegir otra';
+  $('menu').className = plan.fecha && !pide ? '' : 'suave';
+  $('otra').textContent = pide ? 'Repetir esta' : 'Otra vez';
   $('otra').className = plan.fecha ? 'suave' : '';
   s.fin = performance.now();
   s.firme = 0;
@@ -651,9 +688,10 @@ $('alescenario').onclick = () => {
 };
 $('subir').onclick = preparar;
 $('otra').onclick = preparar;
+$('bis').onclick = tocarBis;
 $('menu').onclick = () => (plan.fecha ? despuesDe(plan.fecha) : menu());
 $('guardar').onclick = guardarFotos;
-$('salir').onclick = () => { musica.parar(.3); hud.limpiar(); $('globos').replaceChildren(); cartel(''); if (plan.fecha) verGira(); else menu(); };
+$('salir').onclick = () => { musica.parar(.3); hud.limpiar(); $('globos').replaceChildren(); cartel(''); if (plan.bis) despuesDe(plan.fecha); else if (plan.fecha) verGira(); else menu(); };
 document.addEventListener('visibilitychange', () => { if (document.hidden && etapa === 'show') $('salir').click(); });
 
 // ---------- Ciclo ----------
@@ -689,7 +727,7 @@ function ciclo(ahora) {
     if (etapa === 'final' && plan.modo !== 'canto' && AUTO === null && ahora - show.fin > 4000) {
       const v = cam.cuerpos.filter(Boolean);
       show.firme = v.length === op.jugadores && v.every(brazosArriba) ? show.firme + dt : 0;
-      if (show.firme > 2) { show.firme = -99; preparar(); }
+      if (show.firme > 2) { show.firme = -99; if (faltaBis()) tocarBis(); else preparar(); }
     }
   }
   esc.cuadro(dt, pulso);

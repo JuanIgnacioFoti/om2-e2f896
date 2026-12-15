@@ -162,6 +162,34 @@ export class Musica {
     }
   }
 
+  /** El público pide otra: «¡O-tra! ¡O-tra!», con palmas. */
+  pedirOtra(espera = 1.6, veces = 4) {
+    const a = this.audio, t = a.currentTime + espera, g = a.createGain(), f1 = a.createBiquadFilter(), f2 = a.createBiquadFilter(), dura = .84;
+    f1.type = f2.type = 'bandpass'; f1.Q.value = 3; f2.Q.value = 5;
+    f1.connect(g); f2.connect(g); g.connect(this.general);
+    g.gain.setValueAtTime(0, 0);
+    const tonos = Array.from({ length: 12 }, () => {
+      const o = a.createOscillator(), v = a.createGain(), f = 130 * 2 ** (Math.round(Math.random()) + (Math.random() - .5) * .22);
+      o.type = 'sawtooth';
+      v.gain.value = .12;
+      o.connect(v); v.connect(f1); v.connect(f2);
+      o.start(t);
+      o.stop(t + veces * dura + .3);
+      return { o, f };
+    });
+    for (let k = 0; k < veces; k++) {
+      // Cada sílaba: cuándo, cuánto dura, la boca (los dos tonos de la vocal) y qué tan agudo.
+      for (const [d, largo, uno, dos, alto] of [[0, .24, 470, 850, 1], [.32, .34, 800, 1300, .89]]) {
+        const c = t + k * dura + d;
+        f1.frequency.setValueAtTime(uno, c); f2.frequency.setValueAtTime(dos, c);
+        g.gain.setTargetAtTime(.8, c, .02);
+        g.gain.setTargetAtTime(0, c + largo * .7, .04);
+        for (const { o, f } of tonos) o.frequency.setValueAtTime(f * alto, c);
+        for (let i = 0; i < 4; i++) this.soplido(c + Math.random() * .045, .11, .2, 'bandpass', 1200 + Math.random() * 900, .9, this.general);
+      }
+    }
+  }
+
   tic(alto = false) { this.nota(alto ? 88 : 81, this.audio.currentTime, .07, .16, { salida: this.general }); }
   logro() { [72, 76, 79, 84].forEach((m, i) => this.nota(m, this.audio.currentTime + i * .075, .2, .13, { salida: this.general })); }
 }
