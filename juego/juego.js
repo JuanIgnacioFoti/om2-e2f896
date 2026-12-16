@@ -10,7 +10,7 @@ import { TEMAS } from './temas/todos.js';
 import { listaDeCanciones, bajarCancion, completarCancion } from './canciones.js';
 import { pintarCanciones, cancionesDePrueba } from './menu-canciones.js';
 import { DECORADOS } from '../comun/decorados/todos.js';
-import { FECHAS } from './gira/guion.js';
+import { FECHAS, DEDICATORIA } from './gira/guion.js';
 import { progreso, proxima, terminada, abierta, lugares, anotar, puntosDeFecha } from './gira/progreso.js';
 import { chatear } from './gira/chat.js';
 
@@ -60,7 +60,7 @@ esc.conectarCamara(cam.video);
 let show = null, etapa = 'titulo', transmite = false, conDetector = false;
 const bases = [null, null];
 
-const PANTALLAS = ['titulo', 'gira', 'chat', 'previa', 'elegir', 'final', 'fin'];
+const PANTALLAS = ['titulo', 'gira', 'chat', 'previa', 'elegir', 'final', 'dedicatoria', 'fin'];
 
 /** Corre el escenario para que el chat no tape a los personajes. */
 function encuadrar(id = etapa) {
@@ -205,10 +205,27 @@ async function despuesDe(f) {
   hud.limpiar();
   esc.cartel(f.lugar.toUpperCase());
   pantalla('chat');
-  await chatear(mensajes, { titulo: 'S.O.S. gira 🎄', boton: ultima ? 'Ver el álbum' : 'Seguir la gira', foto: foto?.c ?? null, rapido: AUTO !== null, alLlegar: reaccionar });
+  await chatear(mensajes, { titulo: 'S.O.S. gira 🎄', boton: ultima ? 'Falta una cosita…' : 'Seguir la gira', foto: foto?.c ?? null, rapido: AUTO !== null, alLlegar: reaccionar });
   musica.logro();
-  if (ultima) verFin(); else verGira();
+  if (ultima) dedicar(); else verGira();
 }
+
+/** Después de la última fecha: los dos solos en el escenario y la dedicatoria en grande. Al rato aparece el botón del álbum. */
+function dedicar() {
+  show = null;
+  esc.ponerDecorado('nochebuena');
+  esc.cartel('');
+  tranquilos();
+  sinDisfraz(true);
+  esc.animo = 1;
+  esc.tirarConfeti();
+  musica.cajita();
+  const [a, b] = $('dedicatoria').querySelectorAll('p');
+  [a.textContent, b.textContent] = DEDICATORIA;
+  pantalla('dedicatoria');
+  setTimeout(() => { if (etapa === 'dedicatoria') { esc.tirarConfeti(); musica.festejar(.6); } }, 3000);
+}
+$('ver-album').onclick = () => verFin();
 
 function verFin() {
   show = null;
@@ -228,6 +245,7 @@ function verFin() {
     return x;
   }));
   $('total-gira').textContent = `${FECHAS.reduce((a, f) => a + puntosDeFecha(p[f.id]), 0).toLocaleString('es-UY')} puntos en toda la gira`;
+  $('carta').textContent = `${DEDICATORIA.join('. ')}.`;
   pantalla('fin');
 }
 
@@ -721,7 +739,12 @@ function ciclo(ahora) {
       m.conMicrofono(false);
       m.energia = 1; m.rapidez = 11;
       Object.assign(m.cuerpoMeta, { inclina: 0, lado: 0, alto: 0 });
-      if (etapa !== 'chat') m.pose(p); else if (gesto?.m === m && ahora < gesto.hasta) m.pose(gesto.pose); else m.descansar();
+      if (etapa === 'dedicatoria') {                // un corazón gigante cada uno, arrimados
+        const izq = (m === esc.ella) !== op.alReves ? 1 : -1;
+        Object.assign(m.cuerpoMeta, { inclina: -.1 * izq, lado: .1 * izq });
+        m.energia = .4;
+        m.pose(pose('Corazón gigante'));
+      } else if (etapa !== 'chat') m.pose(p); else if (gesto?.m === m && ahora < gesto.hasta) m.pose(gesto.pose); else m.descansar();
     }
     // En el resultado, los brazos en alto arrancan de nuevo.
     if (etapa === 'final' && plan.modo !== 'canto' && AUTO === null && ahora - show.fin > 4000) {

@@ -162,6 +162,14 @@ export class Musica {
     }
   }
 
+  /** Una cajita de música, para la dedicatoria. */
+  cajita() {
+    const t = this.audio.currentTime + .4, paso = .3;
+    [[60, 67, 72, 76, 79, 76, 72, 67], [57, 64, 69, 72, 76, 72, 69, 64], [53, 60, 65, 69, 72, 69, 65, 60], [55, 62, 67, 71, 74, 71, 67, 79], [60, 67, 72, 76, 84]].forEach((c, i) => c.forEach((m, k) => {
+      this.nota(m + 12, t + (i * 8 + k) * paso, 1.5, k ? .05 : .08, { tipo: 'sine', salida: this.general });
+    }));
+  }
+
   /** El público pide otra: «¡O-tra! ¡O-tra!», con palmas. */
   pedirOtra(espera = 1.6, veces = 4) {
     const a = this.audio, t = a.currentTime + espera, g = a.createGain(), f1 = a.createBiquadFilter(), f2 = a.createBiquadFilter(), dura = .84;

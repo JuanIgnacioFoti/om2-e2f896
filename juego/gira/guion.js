@@ -15,6 +15,9 @@
 // bis: la segunda canción, si quieren (cancion y propia, igual que arriba), grito (lo que pide el público al terminar la
 //   primera) y mensajes (se suman al chat de después, antes del diario, solo si lo tocaron; tienen que ir bien con «bien» y con «mal»).
 
+// Lo último que se lee al terminar la gira, en grande y con los dos en el escenario. También queda en el álbum.
+export const DEDICATORIA = ['Por más Navidades juntos', 'Te amo'];
+
 export const FECHAS = [
   {
     id: 'estadio', dia: '21 de diciembre', lugar: 'El estadio', decorado: 'estadio', cancion: 'jingle-bells', propia: 'christmas-tree-farm', modo: 'show',
