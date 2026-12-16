@@ -5,7 +5,7 @@ import { Musica } from '../comun/musica.js';
 import { PuntajeCanto, PuntajeBaile, estrellas } from '../comun/puntaje.js';
 import { P, POSES, pose, puntosPose, brazos, palabra } from '../comun/baile.js';
 import { CamaraSimulada, vozSimulada } from './simulador.js';
-import { Hud } from './hud.js';
+import { Hud, COLOR } from './hud.js';
 import { TEMAS } from './temas/todos.js';
 import { listaDeCanciones, bajarCancion, completarCancion } from './canciones.js';
 import { pintarCanciones, cancionesDePrueba } from './menu-canciones.js';
@@ -60,12 +60,18 @@ esc.conectarCamara(cam.video);
 let show = null, etapa = 'titulo', transmite = false, conDetector = false;
 const bases = [null, null];
 
-const PANTALLAS = ['titulo', 'gira', 'chat', 'previa', 'elegir', 'final', 'dedicatoria', 'fin'];
+const PANTALLAS = ['girar', 'titulo', 'gira', 'chat', 'previa', 'elegir', 'final', 'dedicatoria', 'fin'];
 
-/** Corre el escenario para que el chat no tape a los personajes. */
+/** Corre el escenario para que el chat, la letra o las poses no tapen a los personajes. */
 function encuadrar(id = etapa) {
+  encuadre = '';
   const c = id === 'chat' ? $('chat').getBoundingClientRect() : null;
   if (!c) esc.encuadrar(0, 0); else if (c.width > innerWidth * .8) esc.encuadrar(0, (innerHeight - c.top) / 2 - innerHeight * .04); else esc.encuadrar((innerWidth - c.left) / 2, 0);
+}
+let encuadre = '';
+function encuadrarShow(x, y) {
+  const k = `${Math.round(x)}|${Math.round(y)}`;
+  if (k !== encuadre) { encuadre = k; esc.encuadrar(Math.round(x), Math.round(y)); }
 }
 addEventListener('resize', () => encuadrar());
 
@@ -74,9 +80,20 @@ function pantalla(id) {
   encuadrar(id);
   $('marcador').hidden = id !== null || !show;
   $('salir').hidden = id !== null;
-  if (id) etapa = id;
+  if (id) { etapa = id; pintarTurno(null); }
 }
-const cartel = (t) => { if ($('cartel').textContent !== t) $('cartel').textContent = t; };
+const cartel = (t, color = '') => { if ($('cartel').textContent !== t) { $('cartel').textContent = t; $('cartel').style.color = color; } };
+
+/** El color de quien canta, en todos lados: las luces, el borde de la pantalla y su marcador. null = nadie en especial. */
+function pintarTurno(canta) {
+  esc.tenir(canta, COLOR[canta]);
+  if (pintado === canta) return;
+  pintado = canta;
+  $('borde').className = canta ? 'prendido' : '';
+  if (canta) $('borde').style.color = COLOR[canta];
+  show?.gente.forEach((g, i) => { $(`puntos-${i}`).classList.toggle('canta', g === canta); });
+}
+let pintado = null;
 
 function decir(i, texto, color) {
   const e = $(`palabra-${i}`);
@@ -90,9 +107,10 @@ function decir(i, texto, color) {
 let ladoGlobo = false;
 function globo(texto, mal) {
   const g = Object.assign(document.createElement('div'), { className: mal ? 'globo mal' : 'globo', textContent: texto });
-  ladoGlobo = !ladoGlobo;                         // de un lado y del otro, para que no se pisen
-  g.style.left = `${(ladoGlobo ? 3 : 46) + Math.random() * 9}vw`;
-  g.style.bottom = `${(show?.letraAlto ?? 120) + (Math.random() * .08 + (ladoGlobo && plan.decorado === 'nochebuena' ? .2 : 0)) * innerHeight}px`;       // en Nochebuena, arriba del cartel de la fila 1
+  ladoGlobo = !ladoGlobo;                         // uno arriba y otro abajo, para que no se pisen
+  // Siempre a la izquierda: a la derecha van las poses. Y en Nochebuena, arriba del cartel de la fila 1.
+  g.style.left = `${3 + Math.random() * 8}vw`;
+  g.style.bottom = `${(show?.letraAlto ?? 120) + ((ladoGlobo ? .15 : .02) + Math.random() * .04 + (plan.decorado === 'nochebuena' ? .12 : 0)) * innerHeight}px`;
   $('globos').append(g);
   setTimeout(() => g.remove(), 3000);
 }
@@ -318,12 +336,34 @@ $('auriculares').onchange = (ev) => { op.auriculares = ev.target.checked; guarda
 
 // ---------- Subir al escenario ----------
 
+let parado = false;                                // eligieron jugar con el celu parado
+/** Con el celu parado la letra queda chica y no entran los dos: pide acostarlo. En Android gira solo; en iPhone lo tienen que girar. */
+async function acostarCelu() {
+  const acostado = matchMedia('(orientation: landscape)');
+  if (!ES_CELU || parado || acostado.matches) return;
+  try {
+    await document.documentElement.requestFullscreen();
+    await screen.orientation.lock('landscape');
+    await esperar(.4);
+  } catch { /* iPhone, o no dejó */ }
+  if (acostado.matches) return;
+  const antes = PANTALLAS.find((x) => !$(x).hidden);
+  pantalla('girar');
+  await new Promise((ok) => {
+    acostado.addEventListener('change', ok, { once: true });
+    $('seguir-parado').onclick = () => { parado = true; ok(); };
+  });
+  await esperar(.3);
+  if (antes) pantalla(antes);
+}
+
 /** Devuelve true si llegaron al escenario. */
 async function preparar() {
   const botones = ['alescenario', 'subir', 'otra', 'bis', 'menu'].map($), volver = plan.bis ? 'final' : plan.fecha ? 'previa' : 'elegir';
   const avisar = (t) => { $('estado').textContent = $('estado-final').textContent = t; };
   botones.forEach((b) => { b.disabled = true; });
   try {
+    await acostarCelu();
     const canta = plan.modo !== 'baile', baila = plan.modo !== 'canto', c = cancionDe(plan.cancion);
     const bajando = completarCancion(c).then(traerAudio).then(() => null, (e) => e);
     if (AUTO === null) {
@@ -416,14 +456,19 @@ const turno = (c, t) => {
   if (siempre) return siempre;
   let r = c.renglones.findIndex((x) => t < x.fin);
   if (r < 0) r = c.renglones.length - 1;
-  return (c.renglones[r].turno ?? Math.floor(r / c.turnos)) % 2 ? 'el' : 'ella';
+  return deQuien(c, r);
 };
+const deQuien = (c, r) => cantaSiempre(plan.modo) ?? ((c.renglones[r].turno ?? Math.floor(r / c.turnos)) % 2 ? 'el' : 'ella');
+
+/** Los cambios de turno: [{ t, de }]. «t» es cuando termina de cantar la persona anterior. */
+const cambiosDe = (c) => c.renglones.flatMap((r, i) => (i && deQuien(c, i) !== deQuien(c, i - 1) ? [{ t: c.renglones[i - 1].fin, de: deQuien(c, i) }] : []));
+const AVISO = 3.2;                                 // segundos antes del cambio: empiezan a alternarse los colores
 
 function empezarShow() {
   const c = cancionDe(plan.cancion), izq = op.alReves ? 'el' : 'ella', der = op.alReves ? 'ella' : 'el';
   const gente = op.jugadores === 2 ? [izq, der] : [izq];
   const solo = op.jugadores === 1;
-  show = { c, gente, solo, disfraz: .62, proxima: 0, pulso: -1, canto: {}, baile: {}, fotos: [], alturas: [], letraAlto: 120, ultimoTurno: null, racha: 0 };
+  show = { c, gente, solo, disfraz: .62, proxima: 0, pulso: -1, canto: {}, baile: {}, fotos: [], alturas: [], letraAlto: 120, ultimoTurno: null, racha: 0, cambios: solo || plan.modo === 'baile' ? [] : cambiosDe(c) };
   const siempre = cantaSiempre(plan.modo);
   for (const g of gente) {
     if (plan.modo !== 'baile' && (!siempre || siempre === g)) show.canto[g] = new PuntajeCanto(c.notas.filter((n) => solo || turno(c, n.inicio) === g));
@@ -433,12 +478,13 @@ function empezarShow() {
     const g = gente[i];
     $(id).style.visibility = g ? 'visible' : 'hidden';
     $(id).className = `puntos ${g ?? ''}`;
+    $(id).querySelector('b').dataset.hace = '';
     if (g) $(id).querySelector('b').textContent = mayuscula(nombre(g));
   });
   if (AUTO !== null) {
     cam.guia = (i) => {
       const suyos = show?.baile[gente[i]]?.pasos, t = musica.t;
-      const k = suyos ? suyos.findIndex((p) => p.t > t - .5) : -1;
+      const k = suyos ? suyos.findIndex((p, j) => p.t + aguante(suyos, j) > t) : -1;
       return k >= 0 ? { pose: suyos[k].pose, k } : { pose: POSES[5], k: 0 };
     };
   }
@@ -447,6 +493,7 @@ function empezarShow() {
   esc.ponerDecorado(plan.decorado);
   etapa = 'show';
   hud.traza = [];
+  hud.clave = pintado = null;
   show.medida = [cuadros, performance.now()];
   cam.vistos = { total: 0, todos: 0 };
   pantalla(null);
@@ -489,8 +536,11 @@ function postura(c, i) {
   };
 }
 
+/** Cuánto se queda en una pose antes de salir para la que sigue: con los pasos rápidos, menos. */
+const aguante = (pasos, i) => Math.min(.45, ((pasos[i + 1]?.t ?? 1e9) - pasos[i].t) * .4);
+
 function poseActual(pasos, t) {
-  const p = pasos.find((x) => x.t > t - .45);
+  const p = pasos.find((x, i) => x.t + aguante(pasos, i) > t);
   return p && p.t < t + 1.2 ? p.pose : null;
 }
 
@@ -550,7 +600,7 @@ function cuadroShow(dt) {
     }
     const cuerpo = cam.cuerpos[i];
     for (const x of s.baile[g]?.cuadro(t, cuerpo && ((q) => puntosPose(cuerpo, q, cam.ancho, cam.alto))) ?? []) {
-      sumar(g, x.puntos, .085);
+      sumar(g, x.puntos, .085 * Math.min(1, 50 / c.pasos.length));       // con más pasos, cada uno mueve menos el Disfraz
       if (plan.modo !== 'show' || !s.solo) decir(otro, palabra(x.puntos), color);
       const f = s.foto;
       if (f && cuerpo) {                                    // se guarda la mejor de cada tercio del show (aunque sea un desastre)
@@ -562,7 +612,7 @@ function cuadroShow(dt) {
   const paso = c.pasos.findIndex((p) => Math.abs(p.t + .08 - t) < .05);
   if (paso >= 0 && paso !== s.pasoFoto) {
     s.pasoFoto = paso;
-    s.foto = sacarFoto(t);
+    if (!s.foto || t - s.foto.t > .8) s.foto = sacarFoto(t);
     if (plan.modo === 'canto' && paso % 10 === 5 && s.foto) s.fotos[Math.min(2, Math.floor(paso / c.pasos.length * 3))] ??= { ...s.foto, puntos: 1 };
   }
 
@@ -574,18 +624,31 @@ function cuadroShow(dt) {
   esc.animo += ((plan.sinDisfraz ? Math.max(.75, s.disfraz) : s.disfraz) - esc.animo) * Math.min(1, dt * 2);
 
   // Carteles de turno
+  const viene = s.cambios.find((x) => x.t > t && x.t - t < AVISO);
   if (t < c.intro) {
     const faltan = (c.intro - t) / (60 / c.bpm);
     const quien = plan.modo === 'baile' ? (s.solo ? '¡A bailar!' : '¡A bailar las dos!') : s.solo ? (plan.modo === 'show' ? '¡A cantar y bailar!' : '¡A cantar!')
       : plan.modo === 'show' ? `Canta ${nombre(cantante)}, baila ${nombre(cantante === 'ella' ? 'el' : 'ella')}` : `Canta ${nombre(cantante)}`;
-    cartel(faltan > 4 ? quien : faltan > .2 ? String(Math.ceil(faltan)) : '');
+    cartel(faltan > 4 ? quien : faltan > .2 ? String(Math.ceil(faltan)) : '', s.solo ? '' : COLOR[cantante]);
     s.ultimoTurno = cantante;
   } else if (cantante !== s.ultimoTurno) {
     s.ultimoTurno = cantante;
-    s.hastaCartel = t + 1.7;
-    cartel(`¡Ahora canta ${nombre(cantante)}!`);
+    s.hastaCartel = t + 1.5;
+    cartel(`¡Canta ${nombre(cantante)}!${plan.modo === 'show' ? `\nBaila ${nombre(cantante === 'ella' ? 'el' : 'ella')}` : ''}`, COLOR[cantante]);
     musica.festejar(.35);
-  } else if (!s.hastaCartel || t > s.hastaCartel) cartel('');
+  } else if (viene && (!s.hastaCartel || t > s.hastaCartel)) cartel(`${nombre(viene.de)}, te toca en ${Math.ceil(viene.t - t)}`, COLOR[viene.de]);
+  else if (!s.hastaCartel || t > s.hastaCartel) cartel('');
+
+  // Los colores: todo del color de quien canta. Antes del cambio se van alternando con los de la otra persona, cada vez más seguido.
+  if (cantante === null || s.solo) pintarTurno(null);
+  else {
+    const resta = viene ? viene.t - t : 0, alterna = viene && Math.floor(resta / (resta > 1.4 ? .42 : .22)) % 2 === 0;
+    pintarTurno(t > c.renglones.at(-1).fin ? null : alterna ? viene.de : cantante);
+    if (s.hace !== cantante) {
+      s.hace = cantante;
+      s.gente.forEach((g, i) => { $(`puntos-${i}`).querySelector('b').dataset.hace = g === cantante ? 'canta' : plan.modo === 'show' ? 'baila' : ''; });
+    }
+  }
 
   moverMunecos(t, t > c.renglones.at(-1).fin ? null : cantante, nota?.midi != null ? 1 : 0);
   s.gente.forEach((g, i) => { $(`puntos-${i}`).querySelector('span').textContent = puntosHasta(g).toLocaleString('es-UY'); });
@@ -594,13 +657,16 @@ function cuadroShow(dt) {
   barra.style.backgroundColor = s.disfraz < .34 ? '#ff5f57' : s.disfraz < .58 ? '#ffc94d' : '#58d08a';
 
   // Letra y coreo
-  let alto = 8;
-  if (cantante !== null) alto = hud.letra(c, t, { nota: nota?.midi ?? null, de: cantante }) || 8;
-  s.letraAlto = Math.max(90, alto);
+  const conLetra = cantante !== null, abajo = conLetra ? hud.altoLetra : 8, baile = plan.modo === 'baile';
+  if (conLetra) hud.letra(c, t, { nota: nota?.midi ?? null, de: (r) => (s.solo ? s.gente[0] : deQuien(c, r)), nombre: (g) => (s.solo ? null : nombre(g)) });
+  s.letraAlto = Math.max(90, abajo);
   if (plan.modo !== 'canto') {
-    const de = plan.modo === 'baile' || s.solo ? (s.solo ? s.gente[0] : 'ambas') : cantante === 'ella' ? 'el' : 'ella';
-    hud.coreo(c.pasos, t, { de, grande: plan.modo === 'baile', abajo: alto });
+    const otra = (x) => (turno(c, x) === 'ella' ? 'el' : 'ella');
+    hud.coreo(c.pasos, t, { de: s.solo ? () => s.gente[0] : baile ? () => 'ambas' : otra, grande: baile, abajo });
   }
+  document.body.classList.toggle('con-poses', plan.modo !== 'canto');
+  // Los personajes, en el lugar que queda libre.
+  encuadrarShow(plan.modo !== 'canto' && hud.acostado ? hud.tamPose(baile, abajo) * (baile ? .55 : .75) : 0, conLetra ? Math.min(hud.altoLetra * .34, innerHeight * .17) : hud.acostado ? innerHeight * .05 : 0);
   if (t > (url.has('corto') ? c.intro + 12 : c.dura)) terminar();
 }
 

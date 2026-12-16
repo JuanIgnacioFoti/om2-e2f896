@@ -149,6 +149,47 @@ export class Escenario {
       this.escena.add(m);
       return m;
     });
+    // El foco que sigue a quien canta: un haz desde arriba y un círculo de luz en el piso.
+    const haz = new THREE.ConeGeometry(.62, 4, 32, 1, true), y = haz.attributes.position, tono = new Float32Array(y.count * 3);
+    for (let k = 0; k < y.count; k++) tono.fill(y.getY(k) > 0 ? 1 : .35, k * 3, k * 3 + 3);
+    haz.setAttribute('color', new THREE.BufferAttribute(tono, 3));
+    haz.translate(0, 2, 0);
+    const luz = (extra) => new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, toneMapped: false, ...extra });
+    this.seguidor = new THREE.Group();
+    this.seguidor.add(new THREE.Mesh(haz, luz({ vertexColors: true, side: THREE.DoubleSide })), new THREE.Mesh(new THREE.CircleGeometry(.62, 40), luz()));
+    this.seguidor.children[1].rotation.x = -Math.PI / 2;
+    this.seguidor.children[1].position.y = .012;
+    this.seguidor.visible = false;
+    this.escena.add(this.seguidor);
+    this.tinte = { canta: null, meta: new THREE.Color(), color: new THREE.Color(), fuerza: 0 };
+  }
+
+  /** Tiñe el escenario con el color de quien canta ('ella' o 'el') y le pone el foco encima. Sin nadie, vuelven las luces del lugar. */
+  tenir(canta, color) {
+    this.tinte.canta = canta;
+    if (!canta) return;
+    this.tinte.meta.set(color);
+    if (this.tinte.fuerza < .01) this.tinte.color.copy(this.tinte.meta);
+  }
+
+  #pintarLuces(dt) {
+    const k = this.tinte, l = this.luces, va = 1 - Math.exp(-dt * 11);
+    k.fuerza += ((k.canta ? 1 : 0) - k.fuerza) * (1 - Math.exp(-dt * 5));
+    k.color.lerp(k.meta, va);
+    const f = k.fuerza < .01 ? 0 : k.fuerza, mezcla = (donde, base, cuanto) => donde.set(base).lerp(k.color, cuanto * f);
+    mezcla(this.rosa.color, l.costados[0], .95);
+    mezcla(this.celeste.color, l.costados[1], .95);
+    mezcla(this.relleno.color, l.relleno, .3);
+    this.haces.forEach((h, i) => mezcla(h.material.color, l.haces[i % l.haces.length], .95));
+    mezcla(this.tarima.color, this.decorado.tarima, .5);
+    this.tarima.emissive.copy(k.color).multiplyScalar(.16 * f);
+    this.seguidor.visible = f > 0;
+    if (!f) return;
+    const m = this[k.canta] ?? this[this.ultimoFoco ?? 'ella'];
+    if (k.canta) this.ultimoFoco = k.canta;
+    this.seguidor.position.x += (m.raiz.position.x - this.seguidor.position.x) * va;
+    this.seguidor.position.z = m.raiz.position.z;
+    this.seguidor.children.forEach((x, i) => { x.material.color.copy(k.color); x.material.opacity = (i ? .5 : .2) * f; });
   }
 
   #piso() {
@@ -269,7 +310,9 @@ export class Escenario {
     const col = tira.brillo.geometry.attributes.color.array;
     tira.base.forEach((c, i) => {
       const f = ((i + Math.floor(pulso)) % 2 ? 1 : .4) * fuerza;
-      this.tinta.copy(c).multiplyScalar(f);
+      this.tinta.copy(c);
+      if (tira === this.aro) this.tinta.lerp(this.tinte.color, this.tinte.fuerza * .95);      // los foquitos del escenario también
+      this.tinta.multiplyScalar(f);
       tira.focos.setColorAt(i, this.tinta);
       this.tinta.multiplyScalar(.75).toArray(col, i * 3);
     });
@@ -687,13 +730,14 @@ export class Escenario {
     for (const m of [this.ella, this.el]) m?.mover(dt, pulso);
     this.#moverAire(dt, t);
     for (const tira of this.tiras) this.#pintarTira(tira, pulso + tira.desfase, .55 + .45 * Math.min(1, a * 1.4));
+    this.#pintarLuces(dt);
     const s = Math.sin(pulso * Math.PI), sube = .75 + .35 * a;
     this.rosa.intensity = (l.fuerzaCostados + l.fuerzaCostados * .47 * s) * sube;
     this.celeste.intensity = (l.fuerzaCostados - l.fuerzaCostados * .47 * s) * sube;
     this.haces.forEach((h, i) => {
       h.rotation.z = Math.sin(pulso * Math.PI / 4 + i * 1.7) * (.42 + .2 * a);
       h.rotation.x = -.25 + Math.sin(pulso * Math.PI / 8 + i) * .2;
-      h.material.opacity = (.04 + .11 * a * (.5 + .5 * beat)) * l.hacesFuerza;
+      h.material.opacity = (.04 + .11 * a * (.5 + .5 * beat)) * (l.hacesFuerza + this.tinte.fuerza * .6);
     });
     this.decorado.cuadro?.({ t, dt, pulso, animo: a, beat, aspecto: this.camara.aspect, escenario: this });
     this.#moverPublico(t, pulso, beat, a);

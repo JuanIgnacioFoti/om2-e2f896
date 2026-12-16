@@ -1,6 +1,7 @@
 // Baja y descifra las canciones de ellos. La clave viene en el link (…/#clave) y queda guardada en el aparato.
 // Las arma herramientas/canciones/preparar.py y las cifra herramientas/empaquetar-canciones.mjs.
 import { armarCoreo } from '../comun/coreo.js';
+import { acomodarRenglones } from '../comun/renglones.js';
 
 let clave = null, indice = null, base = null;
 
@@ -46,6 +47,7 @@ export async function listaDeCanciones(carpeta) {
 export async function completarCancion(c) {
   if (c.notas) return c;
   const d = JSON.parse(new TextDecoder().decode(await bajarCancion(c.archivo)));
+  acomodarRenglones(d);
   d.pasos = armarCoreo(d);
   d.renglones.forEach((r, i) => { for (let k = r.desde; k < r.hasta; k++) d.notas[k].renglon = i; });   // al cerrar cada uno, el juego dice cómo salió
   return Object.assign(c, d);

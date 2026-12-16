@@ -38,18 +38,30 @@ input[type=checkbox] { width: 26px; height: 26px; accent-color: var(--oro); }
 .chico { font-size: 15px; color: var(--tenue); margin: 12px 0 0; }
 
 #marcador { position: fixed; top: max(10px, env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; pointer-events: none; }
-.puntos { min-width: 96px; background: #1a1436c9; border-radius: 12px; padding: 5px 14px 6px; font-variant-numeric: tabular-nums; }
+.puntos { flex: 0 0 auto; white-space: nowrap; min-width: 96px; background: #1a1436c9; border-radius: 12px; padding: 5px 14px 6px; font-variant-numeric: tabular-nums; }
 .puntos b { display: block; font-size: 15px; font-weight: 600; }
 .puntos span { font-size: clamp(22px, 5vmin, 40px); font-weight: 700; line-height: 1; }
 #puntos-1 { text-align: right; }
-.ella b { color: var(--oro); } .el b { color: var(--violeta); }
+.ella b { color: var(--oro); } .el b { color: #c39bff; }
+.puntos { transition: background-color .15s, color .15s; }
+.puntos b::after { content: attr(data-hace); margin-left: 7px; font-weight: 400; opacity: .9; }
+#puntos-1 b { display: flex; flex-direction: row-reverse; gap: 7px; } #puntos-1 b::after { margin: 0; }
+.puntos.canta { color: #1a1436; } .puntos.canta b { color: inherit; } .ella.canta { background: #ffcf5a; } .el.canta { background: #c39bff; }
+/* El borde de la pantalla, del color de quien canta: se ve de reojo mientras bailan. */
+#borde { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity .3s, color .13s; color: #ffcf5a; box-shadow: inset 0 0 0 max(4px, 1vmin) currentColor, inset 0 0 9vmin -1vmin currentColor; }
+#borde.prendido { opacity: 1; }
+#girar { position: fixed; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 24px; text-align: center; background: var(--noche); font-size: 19px; }
+#girar p { margin: 0; } #girar button { margin-top: 26px; }
+.celu-gira { width: 74px; height: 132px; margin-bottom: 30px; border: 6px solid var(--oro); border-radius: 16px; animation: gira-celu 2.4s ease-in-out infinite; }
+@keyframes gira-celu { 0%, 22% { transform: none; } 55%, 100% { transform: rotate(-90deg); } }
 #disfraz { flex: 0 1 340px; text-align: center; font-weight: 600; font-size: 15px; background: #1a1436c9; border-radius: 12px; padding: 5px 14px 10px; }
 #disfraz i { display: block; height: 14px; border-radius: 7px; background: #0c0820; margin-top: 5px; overflow: hidden; }
 #disfraz em { display: block; height: 100%; width: 100%; border-radius: 7px; background: #58d08a; transform-origin: left; transition: transform .35s, background-color .35s; }
 
-#cartel { position: fixed; left: 4vw; right: 4vw; top: 34%; text-align: center; font-weight: 700; font-size: clamp(30px, 8.5vmin, 96px); line-height: 1.05; text-shadow: 0 3px 0 #0009, 0 0 26px #000c; pointer-events: none; text-wrap: balance; }
+#cartel { position: fixed; left: 4vw; right: 4vw; top: 34%; text-align: center; white-space: pre-line; font-weight: 700; font-size: clamp(30px, 10vmin, 104px); line-height: 1.05; text-shadow: 0 3px 0 #0009, 0 0 26px #000c; pointer-events: none; text-wrap: balance; }
 .palabra { position: fixed; top: 26%; width: 34vw; text-align: center; font-weight: 700; font-size: clamp(24px, 6vmin, 64px); text-shadow: 0 3px 0 #0009, 0 0 18px #000a; pointer-events: none; opacity: 0; }
 #palabra-0 { left: 3vw; } #palabra-1 { right: 3vw; }
+@media (orientation: landscape) { .con-poses #cartel { right: 40vw; left: 3vw; } }
 .palabra.sale { animation: sale .95s ease-out; }
 @keyframes sale { 0% { opacity: 0; transform: scale(.6) rotate(-4deg); } 16% { opacity: 1; transform: scale(1.12) rotate(-4deg); } 70% { opacity: 1; transform: scale(1) rotate(-4deg); } 100% { opacity: 0; transform: translateY(-26px) rotate(-4deg); } }
 .globo { position: fixed; max-width: min(250px, 42vw); background: #fff6e6; color: #241a4a; border-radius: 16px; padding: 7px 14px; font-weight: 600; font-size: clamp(14px, 2.8vmin, 21px); line-height: 1.15; pointer-events: none; animation: globo 3s ease-out forwards; }
@@ -78,6 +90,11 @@ input[type=checkbox] { width: 26px; height: 26px; accent-color: var(--oro); }
 #final .fila { margin-top: 12px; position: sticky; bottom: 0; background: #221a47; box-shadow: 0 0 0 8px #221a47; }
 
 @media (max-height: 480px) {
+  #marcador { top: max(6px, env(safe-area-inset-top)); }
+  .puntos { padding: 3px 12px 4px; } .puntos b { font-size: 13px; } .puntos span { font-size: 21px; }
+  #disfraz { display: flex; align-items: center; gap: 9px; padding: 4px 11px; font-size: 13px; } #disfraz i { flex: 1; height: 11px; margin: 0; }
+  #salir { top: calc(max(6px, env(safe-area-inset-top)) + 56px); padding: 5px 12px; font-size: 13px; }
+  #cartel { top: 21%; } .palabra { top: 14%; }
   .pantalla { font-size: 16px; padding: 14px 20px; }
   h2 { font-size: 21px; } button { font-size: 17px; padding: 9px 18px; }
   .opciones button { padding: 7px 14px; } .opciones b { font-size: 17px; } .opciones small { font-size: 13px; }
