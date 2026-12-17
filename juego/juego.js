@@ -3,7 +3,7 @@ import { Camara, ES_CELU } from '../comun/camara.js';
 import { Microfono } from '../comun/microfono.js';
 import { Musica } from '../comun/musica.js';
 import { PuntajeCanto, PuntajeBaile, estrellas } from '../comun/puntaje.js';
-import { P, POSES, pose, puntosPose, brazos, palabra } from '../comun/baile.js';
+import { P, POSES, POSES_CUERPO, pose, puntosPose, seguirReferencia, medirCuerpo, gestoDe, brazos, palabra } from '../comun/baile.js';
 import { CamaraSimulada, vozSimulada } from './simulador.js';
 import { Hud, COLOR } from './hud.js';
 import { TEMAS } from './temas/todos.js';
@@ -26,12 +26,12 @@ const limitar = (x, a, b) => Math.max(a, Math.min(b, x));
 const esperar = (s) => new Promise((ok) => setTimeout(ok, s * 1000));
 const uno = (l) => l[Math.floor(Math.random() * l.length)];
 
-const BIEN = ['¡Es el mejor show de mi vida!', '¡Taylooor, te amo!', '¡Oliviaaa!', '¡Cantan mejor que en el disco!', 'Estoy llorando', '¡Otra, otra!', '¡Qué peinados!', 'Le voy a contar a mis nietos', '¡Vale cada peso de la entrada!'];
-const MAL = ['¡Buuu!', 'Estas no son Taylor y Olivia', '¿Esa peluca es de cotillón?', 'Quiero que me devuelvan la plata', '¡Que canten de verdad!', 'Olivia tiene barba, ¿o me parece?', 'Mi tía canta mejor en Navidad', '¿Y si llamamos a seguridad?'];
+const BIEN = ['¡Es el mejor show de mi vida!', '¡Taylooor, te amo!', '¡Oliviaaa!', '¡Cantan mejor que en el disco!', 'Estoy llorando', '¡Otra, otra!', '¡Qué peinados!', 'Le voy a contar a mis nietos', '¡Vale cada peso de la entrada!', '¿No era que se odiaban?', '¡Yo sabía que eran amigas!'];
+const MAL = ['¡Buuu!', 'Estas no son Taylor y Olivia', '¿Esa peluca es de cotillón?', 'Quiero que me devuelvan la plata', '¡Que canten de verdad!', 'Olivia tiene barba, ¿o me parece?', 'Mi tía canta mejor en Navidad', '¿Y si llamamos a seguridad?', 'Ok mañana…', 'Justin, ¿qué hacés?'];
 // En la última fecha van sin disfraz: ahí el público ya los quiere, salga como salga.
 const BIEN_FINAL = ['¡Aguanten las suplentes!', '¡Son mejores que las de verdad!', '¡No se vayan nunca!', '¡Ese vestido lo quiero!', '¡Mirá esa barba, qué estrella!', '¡Feliz Navidad!', 'Estoy llorando otra vez'];
-const MAL_FINAL = ['¡Vamos que se puede!', '¡No importa, sigan!', '¡Los queremos igual!', '¡Ánimo, suplentes!', '¡Respiren con la panza!'];
-const TITULARES = ['Los sacaron del escenario a las risas', 'Seguridad los está buscando', 'La señora de la fila 3 sospecha algo',
+const MAL_FINAL = ['¡Vamos que se puede!', '¡No importa, sigan!', '¡Los queremos igual!', '¡Ánimo, suplentes!', '¡Respiren con la panza!', 'Justin, ¿qué hacés?'];
+const TITULARES = ['Ok mañana: los sacaron a las risas', 'Seguridad los está buscando', 'La señora de la fila 3 sospecha algo',
   'Casi nadie se dio cuenta', '¡Convencieron a todo el estadio!', '¡Ni Taylor y Olivia lo hacían así!'];
 const TITULARES_FINAL = ['El público los abrazó igual', 'Desafinaron con el corazón', 'Los aplaudieron de pie', '¡Se ganaron al estadio!', '¡Ya son titulares!', '¡Un show para contarles a los nietos!'];
 const TITULARES_BIS = ['El bis fue… cortito', 'Al bis le faltó ensayo', 'Un bis con mucha onda', '¡Un bis bien puesto!', '¡El bis fue lo mejor del show!', '¡No los dejan ir!'];
@@ -41,9 +41,12 @@ const TITULARES_BIS = ['El bis fue… cortito', 'Al bis le faltó ensayo', 'Un b
 const leer = (k, x) => { try { return JSON.parse(localStorage.getItem(k)) ?? x; } catch { return x; } };
 const guardar = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* modo privado */ } };
 const op = { modo: 'show', jugadores: 2, reparto: 'turnos', alReves: false, auriculares: false, cancion: CANCIONES[0].id, decorado: 'estadio', ...leer('opciones', {}) };
-/** Quién canta toda la canción ('ella' o 'el') mientras el otro solo baila, o null si se van turnando. */
-const cantaSiempre = (modo) => (modo === 'show' && op.jugadores === 2 && op.reparto !== 'turnos' ? op.reparto : null);
-const claveRecord = ({ cancion, modo }) => `${cancion}|${modo}|${op.jugadores}${cantaSiempre(modo) ? '|fijo' : ''}`;
+/** Cómo se reparten la voz en ese modo: 'turnos', 'juntas' (las dos a la vez) o, solo en el show, 'ella' o 'el' (canta siempre esa y la otra baila). */
+const repartoDe = (modo) => (op.jugadores === 2 && (op.reparto === 'juntas' ? modo !== 'baile' : modo === 'show') ? op.reparto : 'turnos');
+/** Quién canta toda la canción ('ella', 'el' o 'ambas'), o null si se van turnando. */
+const cantaSiempre = (modo) => ({ turnos: null, juntas: 'ambas', ella: 'ella', el: 'el' })[repartoDe(modo)];
+const canta = (quien, g) => quien === g || quien === 'ambas';
+const claveRecord = ({ cancion, modo }) => `${cancion}|${modo}|${op.jugadores}${{ turnos: '', juntas: '|juntas', ella: '|fijo', el: '|fijo' }[repartoDe(modo)]}`;
 /** Lo que se toca ahora: sale del menú (show libre) o de una fecha de la gira (con «hecho»: lo que ya lograron, para el chat de después). */
 const planLibre = () => ({ fecha: null, cancion: op.cancion, modo: op.modo, decorado: op.decorado, viento: 0, sinDisfraz: false });
 let plan = planLibre();
@@ -58,7 +61,7 @@ const cam = AUTO === null ? new Camara() : new CamaraSimulada(AUTO);
 let audio = null, musica = null, mic = null;
 esc.conectarCamara(cam.video);
 let show = null, etapa = 'titulo', transmite = false, conDetector = false;
-const bases = [null, null];
+const bases = [null, null], refs = [null, null];
 
 const PANTALLAS = ['girar', 'titulo', 'gira', 'chat', 'previa', 'elegir', 'final', 'dedicatoria', 'fin'];
 
@@ -85,13 +88,13 @@ function pantalla(id) {
 const cartel = (t, color = '') => { if ($('cartel').textContent !== t) { $('cartel').textContent = t; $('cartel').style.color = color; } };
 
 /** El color de quien canta, en todos lados: las luces, el borde de la pantalla y su marcador. null = nadie en especial. */
-function pintarTurno(canta) {
-  esc.tenir(canta, COLOR[canta]);
-  if (pintado === canta) return;
-  pintado = canta;
-  $('borde').className = canta ? 'prendido' : '';
-  if (canta) $('borde').style.color = COLOR[canta];
-  show?.gente.forEach((g, i) => { $(`puntos-${i}`).classList.toggle('canta', g === canta); });
+function pintarTurno(quien) {
+  esc.tenir(quien, COLOR[quien]);
+  if (pintado === quien) return;
+  pintado = quien;
+  $('borde').className = quien ? 'prendido' : '';
+  if (quien) $('borde').style.color = COLOR[quien];
+  show?.gente.forEach((g, i) => { $(`puntos-${i}`).classList.toggle('canta', g === quien); });
 }
 let pintado = null;
 
@@ -207,6 +210,13 @@ async function antesDe(f) {
   esc.cartel(f.lugar.toUpperCase());
   [esc.ella, esc.el].forEach((m) => { m.viento = plan.viento; });
   pantalla('chat');
+  if (f.previa) {                                 // la charla privada que cuenta cómo empezó todo
+    const integrantes = $('chat').querySelector('header small'), grupo = integrantes.textContent;
+    integrantes.textContent = 'Chat privado';
+    await chatear(f.previa, { titulo: 'Taylor y Olivia', entre: ['taylor', 'olivia'], boton: 'Seguir', rapido: AUTO !== null, alLlegar: reaccionar });
+    integrantes.textContent = grupo;
+    musica.tic(true);
+  }
   await chatear(f.antes.map((m) => m.map((x) => x.replace('{cancion}', suya.titulo))), { titulo: 'S.O.S. gira 🎄', boton: '¡Vamos!', rapido: AUTO !== null, alLlegar: reaccionar, alElegir: () => musica.tic(true) });
   musica.logro();
   quienes('previa');
@@ -270,13 +280,18 @@ function verFin() {
 function pintarMenu() {
   menuCanciones();
   const modo = plan.fecha ? plan.modo : op.modo;
-  $('reparto').hidden = modo !== 'show' || op.jugadores === 1;
-  for (const b of $('reparto').children) if (b.dataset.v !== 'turnos') b.firstChild.textContent = `Canta ${nombre(b.dataset.v)}`;
+  $('reparto').hidden = modo === 'baile' || op.jugadores === 1;
+  for (const b of $('reparto').children) {
+    const una = ['ella', 'el'].includes(b.dataset.v);
+    b.hidden = una && modo !== 'show';
+    if (una) b.firstChild.textContent = `Canta ${nombre(b.dataset.v)}`;
+    if (b.dataset.v === 'juntas') b.firstChild.textContent = plan.sinDisfraz ? 'Cantan juntos' : 'Cantan juntas';
+  }
   for (const g of ['modo', 'jugadores', 'reparto', 'decorado']) {
-    [...$(g).children].forEach((b) => { const si = b.dataset.v === String(op[g]); b.classList.toggle('elegido', si); b.setAttribute('aria-pressed', si); });
+    [...$(g).children].forEach((b) => { const si = b.dataset.v === String(g === 'reparto' ? repartoDe(modo) : op[g]); b.classList.toggle('elegido', si); b.setAttribute('aria-pressed', si); });
   }
   const izq = op.alReves ? 'el' : 'ella', der = op.alReves ? 'ella' : 'el';
-  if (plan.fecha) $('previa-objetivo').textContent = (op.jugadores === 1 ? plan.fecha.solo : cantaSiempre(modo) && plan.fecha.fijo) || plan.fecha.objetivo;
+  if (plan.fecha) $('previa-objetivo').textContent = (op.jugadores === 1 ? plan.fecha.solo : { juntas: plan.fecha.juntas, ella: plan.fecha.fijo, el: plan.fecha.fijo }[repartoDe(modo)]) || plan.fecha.objetivo;
   $('lados').textContent = op.jugadores === 2 ? `A la izquierda, ${nombre(izq)}. A la derecha, ${nombre(der)}.` : `${plan.sinDisfraz ? 'Canta' : 'Sos'} ${nombre(izq)}.`;
   $('con-auriculares').hidden = etapa === 'previa' && plan.modo === 'baile';
   $('auriculares').checked = op.auriculares;
@@ -422,7 +437,7 @@ async function ubicarse(baila) {
   etapa = 'ubicarse';
   cam.reiniciar(op.jugadores);
   cam.guia = null;
-  bases.fill(null);
+  bases.fill(null); refs.fill(null);
   let toco = false;
   const tocar = () => { toco = true; };
   if (baila) {
@@ -464,14 +479,18 @@ const deQuien = (c, r) => cantaSiempre(plan.modo) ?? ((c.renglones[r].turno ?? M
 const cambiosDe = (c) => c.renglones.flatMap((r, i) => (i && deQuien(c, i) !== deQuien(c, i - 1) ? [{ t: c.renglones[i - 1].fin, de: deQuien(c, i) }] : []));
 const AVISO = 3.2;                                 // segundos antes del cambio: empiezan a alternarse los colores
 
+const TODAS = [...POSES_CUERPO, ...POSES];       // ?todas: pasan todas las poses en orden, para probarlas
+
 function empezarShow() {
-  const c = cancionDe(plan.cancion), izq = op.alReves ? 'el' : 'ella', der = op.alReves ? 'ella' : 'el';
+  const c = cancionDe(plan.cancion);
+  if (url.has('todas')) c.pasos = c.pasos.map((p, i) => ({ ...p, pose: TODAS[i % TODAS.length] }));
+  const izq = op.alReves ? 'el' : 'ella', der = op.alReves ? 'ella' : 'el';
   const gente = op.jugadores === 2 ? [izq, der] : [izq];
   const solo = op.jugadores === 1;
   show = { c, gente, solo, disfraz: .62, proxima: 0, pulso: -1, canto: {}, baile: {}, fotos: [], alturas: [], letraAlto: 120, ultimoTurno: null, racha: 0, cambios: solo || plan.modo === 'baile' ? [] : cambiosDe(c) };
   const siempre = cantaSiempre(plan.modo);
   for (const g of gente) {
-    if (plan.modo !== 'baile' && (!siempre || siempre === g)) show.canto[g] = new PuntajeCanto(c.notas.filter((n) => solo || turno(c, n.inicio) === g));
+    if (plan.modo !== 'baile' && (!siempre || canta(siempre, g))) show.canto[g] = new PuntajeCanto(c.notas.filter((n) => solo || canta(turno(c, n.inicio), g)));
     if (plan.modo !== 'canto' && siempre !== g) show.baile[g] = new PuntajeBaile(c.pasos.filter((p) => solo || plan.modo === 'baile' || turno(c, p.t) !== g));
   }
   ['puntos-0', 'puntos-1'].forEach((id, i) => {
@@ -485,7 +504,7 @@ function empezarShow() {
     cam.guia = (i) => {
       const suyos = show?.baile[gente[i]]?.pasos, t = musica.t;
       const k = suyos ? suyos.findIndex((p, j) => p.t + aguante(suyos, j) > t) : -1;
-      return k >= 0 ? { pose: suyos[k].pose, k } : { pose: POSES[5], k: 0 };
+      return k >= 0 && suyos[k].t < t + 1.2 ? { pose: suyos[k].pose, k } : { pose: { izq: null, der: null }, k: 0 };
     };
   }
   $('disfraz').querySelector('span').textContent = plan.sinDisfraz ? 'Público' : 'Disfraz';
@@ -510,7 +529,7 @@ const puntosDe = (g) => {
 /** En pantalla los puntos van sumando a lo largo del show. */
 const puntosHasta = (g) => {
   let s = 0, n = 0;
-  for (const p of [show.canto[g], show.baile[g]]) if (p) { n++; s += p.notas ? p.promedio * p.desde / p.notas.length : p.total / p.pasos.length; }
+  for (const p of [show.canto[g], show.baile[g]]) if (p) { n++; s += p.promedio * p.desde / (p.notas ?? p.pasos).length; }
   return Math.round(10000 * s / n);
 };
 
@@ -529,7 +548,9 @@ function postura(c, i) {
   const h = m(P.hombroI, P.hombroD), k = m(P.caderaI, P.caderaD), torso = Math.hypot((h.x - k.x) * cam.ancho, (h.y - k.y) * cam.alto) / cam.alto || .2;
   const b = bases[i] ??= { x: k.x, y: h.y, torso };
   b.x += (k.x - b.x) * .02; b.y += (h.y - b.y) * .012; b.torso += (torso - b.torso) * .02;
+  const q = medirCuerpo(c, cam.ancho, cam.alto, refs[i]) ?? {}, rodilla = (x) => limitar(((x ?? 0) - .06) / .4, 0, 1);
   return {
+    cadera: limitar((q.cadera ?? 0) / .22, -1, 1), rodillaI: rodilla(q.rodillaI), rodillaD: rodilla(q.rodillaD),
     lado: limitar((k.x - b.x) * cam.ancho / cam.alto / b.torso * .22, -.16, .16),
     inclina: limitar(-Math.atan2((h.x - k.x) * cam.ancho, (k.y - h.y) * cam.alto) * .55, -.4, .4),
     alto: limitar((b.y - h.y) / b.torso * .30, -.22, .25),
@@ -547,7 +568,7 @@ function poseActual(pasos, t) {
 function moverMunecos(t, cantante, voz) {
   for (const g of ['ella', 'el']) {
     const m = esc[g], i = show.gente.indexOf(g), cuerpo = i >= 0 ? cam.cuerpos[i] : null, copia = cuerpo && plan.modo !== 'canto';
-    m.conMicrofono(cantante === g);
+    m.conMicrofono(canta(cantante, g));
     if (copia) {
       const b = brazos(cuerpo, cam.ancho, cam.alto);
       if (b.izq) m.brazo('izq', b.izq);
@@ -557,10 +578,10 @@ function moverMunecos(t, cantante, voz) {
     } else {
       const p = poseActual(show.c.pasos, t);
       if (p) m.pose(p); else m.descansar();
-      Object.assign(m.cuerpoMeta, { inclina: 0, lado: 0, alto: 0 });
+      Object.assign(m.cuerpoMeta, gestoDe(p?.cuerpo));
       m.energia = 1; m.rapidez = 11;
     }
-    if (cantante === g) { m.cantar(); m.voz(voz); } else m.sonreir();
+    if (canta(cantante, g)) { m.cantar(); m.voz(voz); } else m.sonreir();
     m.animo(plan.sinDisfraz ? Math.max(.6, show.disfraz) : show.disfraz);
     m.corrida = plan.sinDisfraz ? 0 : limitar((.52 - show.disfraz) * 2.1, 0, 1);
     m.viento = plan.viento;
@@ -581,6 +602,7 @@ function cuadroShow(dt) {
   const s = show, c = s.c, t = musica.t, cantante = plan.modo === 'baile' ? null : s.solo ? s.gente[0] : turno(c, t);
   s.pulso = (t - (c.pulso0 ?? 0)) / (60 / c.bpm);
   if (s.midiendo && t > c.intro - .4) { s.midiendo = false; mic?.terminarMedicion(); }
+  const juntas = cantante === 'ambas', dos = plan.sinDisfraz ? 'los dos' : 'las dos';      // juntas: las dos cantan y bailan todo, con un solo micrófono
   const nota = cantante === null ? null : AUTO === null ? mic.nota : vozSimulada(AUTO, c.notas, t);
 
   // Puntajes
@@ -588,20 +610,22 @@ function cuadroShow(dt) {
     const otro = s.gente.length === 1 ? 0 : i, color = g === 'ella' ? '#ffcf5a' : '#c39bff';
     for (const x of s.canto[g]?.cuadro(t, dt, nota?.midi ?? null) ?? []) {
       const n = s.canto[g].notas[x.i], sigue = s.canto[g].notas[x.i + 1];
-      s.renglon ??= [];
-      if (!n.libre) { sumar(g, x.puntos, .034); s.renglon.push(x.puntos); }
+      const suyas = (s.renglon ??= {})[g] ??= [];
+      if (!n.libre) { sumar(g, x.puntos, juntas ? .017 : .034); suyas.push(x.puntos); }
       if (!sigue || sigue.renglon !== n.renglon) {        // fin del renglón: una palabra
-        const p = s.renglon.reduce((a, b) => a + b, 0) / s.renglon.length;
-        if (!s.renglon.length) continue;
-        s.renglon = [];
-        decir(otro, palabra(p), color);
-        if (p > .8 && Math.random() < .5) musica.festejar(.45);
+        const p = suyas.reduce((a, b) => a + b, 0) / suyas.length;
+        if (!suyas.length) continue;
+        suyas.length = 0;
+        if (!juntas || plan.modo === 'canto') decir(otro, palabra(p), juntas ? COLOR.ambas : color);      // si además bailan, las palabras son de cada baile
+        if (p > .8 && (i === 0 || !juntas) && Math.random() < .5) musica.festejar(.45);
       }
     }
     const cuerpo = cam.cuerpos[i];
-    for (const x of s.baile[g]?.cuadro(t, cuerpo && ((q) => puntosPose(cuerpo, q, cam.ancho, cam.alto))) ?? []) {
+    refs[i] = seguirReferencia(refs[i], cuerpo, cam.ancho, cam.alto, dt);
+    for (const x of s.baile[g]?.cuadro(t, cuerpo && ((q) => puntosPose(cuerpo, q, cam.ancho, cam.alto, refs[i]))) ?? []) {
       sumar(g, x.puntos, .085 * Math.min(1, 50 / c.pasos.length));       // con más pasos, cada uno mueve menos el Disfraz
       if (plan.modo !== 'show' || !s.solo) decir(otro, palabra(x.puntos), color);
+      if (x.puntos < .12 && t > (s.justin ?? 0) && Math.random() < .3) { s.justin = t + 16; globo('Justin, ¿qué hacés?', !plan.sinDisfraz); }
       const f = s.foto;
       if (f && cuerpo) {                                    // se guarda la mejor de cada tercio del show (aunque sea un desastre)
         const k = limitar(Math.floor((t - c.intro) / (c.dura - c.intro) * 3), 0, 2);
@@ -627,7 +651,8 @@ function cuadroShow(dt) {
   const viene = s.cambios.find((x) => x.t > t && x.t - t < AVISO);
   if (t < c.intro) {
     const faltan = (c.intro - t) / (60 / c.bpm);
-    const quien = plan.modo === 'baile' ? (s.solo ? '¡A bailar!' : '¡A bailar las dos!') : s.solo ? (plan.modo === 'show' ? '¡A cantar y bailar!' : '¡A cantar!')
+    const quien = plan.modo === 'baile' ? (s.solo ? '¡A bailar!' : `¡A bailar ${dos}!`) : s.solo ? (plan.modo === 'show' ? '¡A cantar y bailar!' : '¡A cantar!')
+      : juntas ? `¡Cantan ${plan.modo === 'show' ? 'y bailan ' : ''}${dos}!`
       : plan.modo === 'show' ? `Canta ${nombre(cantante)}, baila ${nombre(cantante === 'ella' ? 'el' : 'ella')}` : `Canta ${nombre(cantante)}`;
     cartel(faltan > 4 ? quien : faltan > .2 ? String(Math.ceil(faltan)) : '', s.solo ? '' : COLOR[cantante]);
     s.ultimoTurno = cantante;
@@ -646,7 +671,7 @@ function cuadroShow(dt) {
     pintarTurno(t > c.renglones.at(-1).fin ? null : alterna ? viene.de : cantante);
     if (s.hace !== cantante) {
       s.hace = cantante;
-      s.gente.forEach((g, i) => { $(`puntos-${i}`).querySelector('b').dataset.hace = g === cantante ? 'canta' : plan.modo === 'show' ? 'baila' : ''; });
+      s.gente.forEach((g, i) => { $(`puntos-${i}`).querySelector('b').dataset.hace = juntas ? '' : g === cantante ? 'canta' : plan.modo === 'show' ? 'baila' : ''; });
     }
   }
 
@@ -657,16 +682,16 @@ function cuadroShow(dt) {
   barra.style.backgroundColor = s.disfraz < .34 ? '#ff5f57' : s.disfraz < .58 ? '#ffc94d' : '#58d08a';
 
   // Letra y coreo
-  const conLetra = cantante !== null, abajo = conLetra ? hud.altoLetra : 8, baile = plan.modo === 'baile';
-  if (conLetra) hud.letra(c, t, { nota: nota?.midi ?? null, de: (r) => (s.solo ? s.gente[0] : deQuien(c, r)), nombre: (g) => (s.solo ? null : nombre(g)) });
+  const conLetra = cantante !== null, baile = plan.modo === 'baile', { abajo, corre, sube } = hud.lugar({ letra: conLetra, poses: plan.modo !== 'canto', grande: baile });
+  if (conLetra) hud.letra(c, t, { nota: nota?.midi ?? null, de: (r) => (s.solo ? s.gente[0] : deQuien(c, r)), nombre: (g) => (s.solo || juntas ? null : nombre(g)) });
   s.letraAlto = Math.max(90, abajo);
   if (plan.modo !== 'canto') {
-    const otra = (x) => (turno(c, x) === 'ella' ? 'el' : 'ella');
+    const otra = (x) => ({ ella: 'el', el: 'ella' }[turno(c, x)] ?? 'ambas');
     hud.coreo(c.pasos, t, { de: s.solo ? () => s.gente[0] : baile ? () => 'ambas' : otra, grande: baile, abajo });
   }
   document.body.classList.toggle('con-poses', plan.modo !== 'canto');
   // Los personajes, en el lugar que queda libre.
-  encuadrarShow(plan.modo !== 'canto' && hud.acostado ? hud.tamPose(baile, abajo) * (baile ? .55 : .75) : 0, conLetra ? Math.min(hud.altoLetra * .34, innerHeight * .17) : hud.acostado ? innerHeight * .05 : 0);
+  encuadrarShow(corre, sube);
   if (t > (url.has('corto') ? c.intro + 12 : c.dura)) terminar();
 }
 
@@ -804,7 +829,7 @@ function ciclo(ahora) {
     for (const m of [esc.ella, esc.el]) {
       m.conMicrofono(false);
       m.energia = 1; m.rapidez = 11;
-      Object.assign(m.cuerpoMeta, { inclina: 0, lado: 0, alto: 0 });
+      Object.assign(m.cuerpoMeta, gestoDe(null));
       if (etapa === 'dedicatoria') {                // un corazón gigante cada uno, arrimados
         const izq = (m === esc.ella) !== op.alReves ? 1 : -1;
         Object.assign(m.cuerpoMeta, { inclina: -.1 * izq, lado: .1 * izq });

@@ -49,28 +49,33 @@ export class PuntajeBaile {
   constructor(pasos) {
     this.pasos = pasos;
     this.mejor = pasos.map(() => 0);
+    this.sinVer = pasos.map(() => false);
     this.desde = 0;
+    this.contados = 0;
     this.total = 0;
   }
 
-  /** parecido(pose) de 0 a 1. Devuelve los pasos que se acaban de cerrar. */
+  /** parecido(pose) de 0 a 1, o null si no se puede medir (ese paso no cuenta). Devuelve los pasos que se acaban de cerrar. */
   cuadro(t, parecido) {
     const salida = [];
     while (this.desde < this.pasos.length && t > this.pasos[this.desde].t + .55) {
+      if (this.sinVer[this.desde] && !this.mejor[this.desde]) { this.desde++; continue; }
       // Cualquier postura ya se parece un 40 %: de ahí para abajo no suma.
       const puntos = Math.max(0, Math.min(1, (this.mejor[this.desde] - .4) / .48));
       this.total += puntos;
+      this.contados++;
       salida.push({ i: this.desde++, puntos });
     }
     if (parecido) {
       for (let i = this.desde; i < this.pasos.length && this.pasos[i].t - .35 < t; i++) {
-        this.mejor[i] = Math.max(this.mejor[i], parecido(this.pasos[i].pose));
+        const x = parecido(this.pasos[i].pose);
+        if (x === null) this.sinVer[i] = true; else this.mejor[i] = Math.max(this.mejor[i], x);
       }
     }
     return salida;
   }
 
-  get promedio() { return this.desde ? this.total / this.desde : 0; }
+  get promedio() { return this.contados ? this.total / this.contados : 0; }
 }
 
 export const estrellas = (puntos) => [1500, 3500, 5500, 7200, 8600].filter((x) => puntos >= x).length;

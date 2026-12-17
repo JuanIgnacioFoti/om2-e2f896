@@ -2,7 +2,7 @@
 import { filasDe } from '../comun/renglones.js';
 
 const CREMA = '#fff6e6', TINTA = '#1a1436';
-export const COLOR = { ella: '#ffcf5a', el: '#c39bff' };       // Taylor, amarillo; Olivia, violeta
+export const COLOR = { ella: '#ffcf5a', el: '#c39bff', ambas: '#ff9ecb' };       // Taylor, amarillo; Olivia, violeta; las dos a la vez, rosa
 
 export class Hud {
   constructor(lienzo) {
@@ -37,7 +37,7 @@ export class Hud {
     c.beginPath(); c.moveTo(x - t * .10, hombro); c.lineTo(x + t * .10, hombro); c.lineTo(x + t * .07, cadera); c.lineTo(x - t * .07, cadera); c.closePath(); c.fill(); c.stroke();
     linea([x - t * .05, cadera], [x - t * .1, y + t * .44]);
     linea([x + t * .05, cadera], [x + t * .1, y + t * .44]);
-    for (const [s, [g1, g2]] of [[-1, pose.izq], [1, pose.der]]) {
+    for (const [s, [g1, g2]] of [[-1, pose.izq ?? [255, 275]], [1, pose.der ?? [285, 265]]]) {
       const h = [x + s * t * .10, hombro], codo = punta(h, g1, t * .17);
       linea(h, codo, punta(codo, g2, t * .17));
     }
@@ -47,6 +47,19 @@ export class Hud {
   tamPose(grande, abajo) {
     if (grande) return this.acostado ? this.H * (this.H < 500 ? .34 : .27) : this.W * .34;
     return this.acostado ? Math.min(this.H * .235, (this.H - abajo - (this.H < 500 ? 44 : 90)) / 1.3) : this.W * .25;
+  }
+
+  /**
+   * Cómo se reparte la pantalla del show. letra y poses: si hay. grande: solo baile. Devuelve lo que ocupa la letra («abajo», para coreo) y cuánto se
+   * corre el escenario para que los personajes queden en el lugar libre: «corre» a la izquierda y «sube».
+   */
+  lugar({ letra, poses, grande }) {
+    const abajo = letra ? this.altoLetra : 8;
+    return {
+      abajo,
+      corre: poses && this.acostado ? this.tamPose(grande, abajo) * (grande ? .55 : .75) : 0,
+      sube: letra ? Math.min(this.altoLetra * .34, this.H * .17) : this.acostado ? this.H * .05 : 0,
+    };
   }
 
   /**

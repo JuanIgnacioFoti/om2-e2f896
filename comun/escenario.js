@@ -186,7 +186,7 @@ export class Escenario {
     this.seguidor.visible = f > 0;
     if (!f) return;
     const m = this[k.canta] ?? this[this.ultimoFoco ?? 'ella'];
-    if (k.canta) this.ultimoFoco = k.canta;
+    if (this[k.canta]) this.ultimoFoco = k.canta;
     this.seguidor.position.x += (m.raiz.position.x - this.seguidor.position.x) * va;
     this.seguidor.position.z = m.raiz.position.z;
     this.seguidor.children.forEach((x, i) => { x.material.color.copy(k.color); x.material.opacity = (i ? .5 : .2) * f; });

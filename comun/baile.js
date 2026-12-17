@@ -40,6 +40,18 @@ export const POSES = [
   { nombre: 'Alitas', izq: [265, 150], der: [275, 30] },
 ];
 
+// Pasos con el cuerpo. izq o der en null = ese brazo queda libre: descansa, y no suma ni resta.
+// cuerpo = una de las claves de HACE, en espejo: «I» es hacia la izquierda de la pantalla.
+export const POSES_CUERPO = [
+  { nombre: 'Cadera', izq: null, der: null, cuerpo: 'caderaI' },
+  { nombre: 'Cadera para el otro lado', izq: null, der: null, cuerpo: 'caderaD' },
+  { nombre: 'Paso al costado', izq: null, der: null, cuerpo: 'pasoI' },
+  { nombre: 'Paso para el otro lado', izq: null, der: null, cuerpo: 'pasoD' },
+  { nombre: 'Rodilla arriba', izq: null, der: null, cuerpo: 'rodillaI' },
+  { nombre: 'La otra rodilla', izq: null, der: null, cuerpo: 'rodillaD' },
+  { nombre: 'Agacharse', izq: null, der: null, cuerpo: 'agacharse' },
+];
+
 const VISIBLE = 0.5;
 
 /** Ángulo de a hacia b en espejo. puntos: 0..1 sin espejar; ancho/alto corrigen la proporción. */
@@ -69,18 +81,83 @@ export function brazos(puntos, ancho, alto) {
   return { izq: lado(P.hombroI, P.codoI, P.manoI), der: lado(P.hombroD, P.codoD, P.manoD) };
 }
 
-/** De 0 a 1: cuánto se parece el cuerpo a la pose. Un brazo que no se ve vale cero. */
-export function puntosPose(puntos, pose, ancho, alto) {
-  const tramos = [
-    [P.hombroI, P.codoI, pose.izq[0]], [P.codoI, P.manoI, pose.izq[1]],
-    [P.hombroD, P.codoD, pose.der[0]], [P.codoD, P.manoD, pose.der[1]],
-  ];
-  let total = 0;
-  for (const [a, b, objetivo] of tramos) {
-    if ((puntos[a].visibility ?? 1) < VISIBLE || (puntos[b].visibility ?? 1) < VISIBLE) continue;
-    total += puntosAngulo(diferencia(angulo(puntos[a], puntos[b], ancho, alto), objetivo));
+// ---------- El cuerpo: caderas, pasos, rodillas y agacharse ----------
+// Todo se mide en «torsos» (de los hombros a la cadera), así da igual si están cerca o lejos de la cámara.
+
+/** Dónde están los hombros y cuánto sale la cadera para un costado, en espejo y con el alto de la imagen como unidad. null si no se ven. */
+function donde(puntos, ancho, alto) {
+  const [a, b, c, d] = [P.hombroI, P.hombroD, P.caderaI, P.caderaD].map((i) => puntos[i]);
+  if ([a, b, c, d].some((p) => (p.visibility ?? 1) < VISIBLE)) return null;
+  const e = ancho / alto, hx = (1 - (a.x + b.x) / 2) * e, kx = (1 - (c.x + d.x) / 2) * e, y = (a.y + b.y) / 2;
+  return { x: hx, y, lado: kx - hx, torso: Math.hypot(kx - hx, (c.y + d.y) / 2 - y) || .2 };
+}
+
+const TARDA = 4;                                 // segundos que tarda la referencia en acostumbrarse
+const PASEO = 1.6;                               // un paso se mide contra dónde estuvo en estos últimos segundos: volver al centro también es un paso
+
+/** Cómo está parada esa persona cuando no hace nada: se va ajustando sola. Llamar en cada cuadro con lo que devolvió antes (null al empezar). */
+export function seguirReferencia(ref, puntos, ancho, alto, dt) {
+  const d = puntos && donde(puntos, ancho, alto);
+  if (!d) return ref;
+  if (!ref) return { ...d, t: 0, paseo: [{ t: 0, x: d.x }] };
+  for (const k of ['y', 'lado', 'torso']) ref[k] += (d[k] - ref[k]) * (1 - Math.exp(-dt / TARDA));
+  ref.t += dt;
+  ref.paseo.push({ t: ref.t, x: d.x });
+  while (ref.paseo[0].t < ref.t - PASEO) ref.paseo.shift();
+  return ref;
+}
+
+/**
+ * Cuánto se movió respecto de la referencia, en torsos: cadera (negativo = izquierda de la pantalla), agache (positivo = más abajo), pasoI y
+ * pasoD (cuánto avanzó hacia ese lado) y rodillaI y rodillaD (cuánto más arriba que la otra; null si no se ven las piernas).
+ */
+export function medirCuerpo(puntos, ancho, alto, ref) {
+  const d = ref && donde(puntos, ancho, alto);
+  if (!d) return null;
+  const i = puntos[P.rodillaI], r = puntos[P.rodillaD], ve = [i, r].every((p) => (p.visibility ?? 1) >= VISIBLE && p.y < 1), dif = (r.y - i.y) / ref.torso;
+  const xs = ref.paseo.map((p) => p.x), pasoI = (Math.max(...xs) - d.x) / ref.torso, pasoD = (d.x - Math.min(...xs)) / ref.torso;
+  return { cadera: (d.lado - ref.lado) / ref.torso, pasoI, pasoD, agache: (d.y - ref.y) / ref.torso, rodillaI: ve ? dif : null, rodillaD: ve ? -dif : null };
+}
+
+// Qué se mira en cada paso: [cuánto se movió, desde dónde empieza a sumar, dónde ya está perfecto], en torsos.
+export const HACE = {
+  caderaI: [(m) => -m.cadera, .05, .18], caderaD: [(m) => m.cadera, .05, .18],
+  pasoI: [(m) => m.pasoI, .16, .40], pasoD: [(m) => m.pasoD, .16, .40],
+  rodillaI: [(m) => m.rodillaI, .12, .42], rodillaD: [(m) => m.rodillaD, .12, .42],
+  agacharse: [(m) => m.agache, .08, .28],
+};
+
+/** De 0 a 1: cuánto hizo el movimiento. null si no se puede saber (por ejemplo, si las rodillas quedan afuera de la imagen). */
+function puntosCuerpo(puntos, cuerpo, ancho, alto, ref) {
+  const m = medirCuerpo(puntos, ancho, alto, ref), [cuanto, desde, hasta] = HACE[cuerpo], x = m && cuanto(m);
+  return x === null ? null : Math.max(0, Math.min(1, (x - desde) / (hasta - desde)));
+}
+
+/** Lo que tiene que hacer el muñeco (cuerpoMeta de muneco.js) para mostrar ese movimiento. */
+export const QUIETO = { inclina: 0, lado: 0, alto: 0, cadera: 0, rodillaI: 0, rodillaD: 0 };
+export const gestoDe = (cuerpo) => ({ ...QUIETO, ...({
+  caderaI: { cadera: -1 }, caderaD: { cadera: 1 }, pasoI: { lado: -.16 }, pasoD: { lado: .16 },
+  rodillaI: { rodillaI: 1 }, rodillaD: { rodillaD: 1 }, agacharse: { alto: -.2 },
+}[cuerpo]) });
+
+/**
+ * De 0 a 1: cuánto se parece el cuerpo a la pose. Un brazo que no se ve vale cero; uno libre (null) no cuenta.
+ * Quedarse quieto da un 40 %, igual que con los brazos. null = esta pose no se puede medir ahora, y no se cuenta.
+ */
+export function puntosPose(puntos, pose, ancho, alto, ref = null) {
+  const partes = [];
+  for (const [p, h, c, m] of [[pose.izq, P.hombroI, P.codoI, P.manoI], [pose.der, P.hombroD, P.codoD, P.manoD]]) {
+    if (!p) continue;
+    let suma = 0;
+    for (const [a, b, objetivo] of [[h, c, p[0]], [c, m, p[1]]]) {
+      if ((puntos[a].visibility ?? 1) < VISIBLE || (puntos[b].visibility ?? 1) < VISIBLE) continue;
+      suma += puntosAngulo(diferencia(angulo(puntos[a], puntos[b], ancho, alto), objetivo));
+    }
+    partes.push(suma / 2);
   }
-  return total / tramos.length;
+  const x = pose.cuerpo ? puntosCuerpo(puntos, pose.cuerpo, ancho, alto, ref) : null;
+  if (x !== null) partes.push(.4 + .6 * x);
+  return partes.length ? partes.reduce((a, b) => a + b, 0) / partes.length : null;
 }
 
 export function cuerpoEntero(puntos) {
@@ -119,5 +196,5 @@ export function palabra(p) {
   if (p >= 0.65) return '¡Muy bien!';
   if (p >= 0.4) return 'Bien';
   if (p > 0.15) return 'Mmm…';
-  return 'Uh';
+  return 'Ok mañana';                            // en casa quiere decir «mal ahí»
 }

@@ -1,5 +1,6 @@
 // Mueve un personaje: brazos por ángulos, micrófono, rebote, gestos de la cara y la peluca.
 import * as THREE from 'three';
+import { QUIETO } from './baile.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const ADELANTE = V(0, 0, 1), NADA = new THREE.Quaternion();
@@ -70,8 +71,8 @@ export class Muneco {
     this.corrida = 0;                              // peluca: 0 = en su lugar, 1 = por caerse
     this.corridaVista = 0;
     this.viento = 0;                               // 0 a 1: hamaca el pelo y la peluca
-    this.cuerpo = { inclina: 0, lado: 0, alto: 0 };
-    this.cuerpoMeta = { inclina: 0, lado: 0, alto: 0 };
+    this.cuerpo = { ...QUIETO };                   // cadera de -1 (izquierda de la pantalla) a 1; rodillaI y rodillaD de 0 a 1
+    this.cuerpoMeta = { ...QUIETO };
     this.gestos = { parpadeo: 0, cerrada: 0, redonda: 0, triste: 0, preocupada: 0, susto: 0 };
     this.gestosMeta = { cerrada: .55, redonda: 0, triste: 0, preocupada: 0 };
     this.proximo = 1 + Math.random() * 3;
@@ -123,7 +124,7 @@ export class Muneco {
     m.f.copy(ADELANTE);
   }
 
-  pose(p) { this.brazo('izq', p.izq); this.brazo('der', p.der); }
+  pose(p) { this.brazo('izq', p.izq ?? [245, 275]); this.brazo('der', p.der ?? [295, 265]); }     // null = brazo libre, al costado
   descansar() {
     this.brazo('izq', [245, 275]);
     this.brazo('der', [295, 265]);

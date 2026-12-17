@@ -32,6 +32,7 @@ input[type=checkbox] { width: 26px; height: 26px; accent-color: var(--oro); }
 .opciones small { font-size: 15px; font-weight: 400; color: var(--tenue); }
 .opciones.chicas { margin-top: 10px; }
 .opciones.chicas button { text-align: center; padding: 9px; }
+#reparto button { flex-basis: 132px; padding: 9px 4px; }          /* los cuatro en una fila; con el celu parado, de a dos */
 #records { margin: 12px 0; color: var(--tenue); font-variant-numeric: tabular-nums; }
 .grande { width: 100%; margin-top: 14px; font-size: 23px; position: sticky; bottom: 0; box-shadow: 0 0 0 10px #221a47; }
 .pantalla > .fila:last-child { margin-top: 20px; }
