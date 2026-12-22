@@ -133,7 +133,7 @@ export const FECHAS = [
     },
   },
   {
-    id: 'tele', dia: '23 de diciembre', lugar: 'La tele en vivo', decorado: 'tele', cancion: 'noche-de-paz', propia: 'take-me-home', modo: 'canto',
+    id: 'tele', dia: '23 de diciembre', lugar: 'La tele en vivo', decorado: 'tele', cancion: 'noche-de-paz', propia: 'night-changes', modo: 'canto',
     objetivo: 'Solo karaoke, por turnos. En vivo y sin playback.',
     solo: 'Solo karaoke: cantás toda la canción. En vivo y sin playback.',
     juntas: 'Solo karaoke, las dos a la vez. En vivo y sin playback.',
@@ -163,7 +163,7 @@ export const FECHAS = [
       ['diario', 'Un gallo se adelanta a la misa del gallo', 'El canal aclaró que no hubo animales en el estudio'],
     ],
     bis: {
-      cancion: 'we-wish-you', propia: 'everything-has-changed', grito: 'La tribuna del estudio pide: «¡Otra, otra!»',
+      cancion: 'we-wish-you', propia: 'la-playa', grito: 'La tribuna del estudio pide: «¡Otra, otra!»',
       mensajes: [
         ['manager', 'Con el bis nos pasamos del horario. Levantaron el noticiero.'],
         ['olivia', 'era malo el noticiero'],
