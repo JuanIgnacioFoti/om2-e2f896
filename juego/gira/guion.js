@@ -163,7 +163,7 @@ export const FECHAS = [
       ['diario', 'Un gallo se adelanta a la misa del gallo', 'El canal aclaró que no hubo animales en el estudio'],
     ],
     bis: {
-      cancion: 'we-wish-you', propia: 'la-playa', grito: 'La tribuna del estudio pide: «¡Otra, otra!»',
+      cancion: 'we-wish-you', propia: 'ojitos-lindos', grito: 'La tribuna del estudio pide: «¡Otra, otra!»',
       mensajes: [
         ['manager', 'Con el bis nos pasamos del horario. Levantaron el noticiero.'],
         ['olivia', 'era malo el noticiero'],
