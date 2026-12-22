@@ -160,11 +160,13 @@ export class Escenario {
     this.seguidor.children[1].rotation.x = -Math.PI / 2;
     this.seguidor.children[1].position.y = .012;
     this.seguidor.visible = false;
-    this.escena.add(this.seguidor);
+    // Con 'ambas' hay un foco para cada una: el segundo comparte geometría y material con el primero.
+    this.seguidores = [this.seguidor, this.seguidor.clone()];
+    this.escena.add(...this.seguidores);
     this.tinte = { canta: null, meta: new THREE.Color(), color: new THREE.Color(), fuerza: 0 };
   }
 
-  /** Tiñe el escenario con el color de quien canta ('ella' o 'el') y le pone el foco encima. Sin nadie, vuelven las luces del lugar. */
+  /** Tiñe el escenario con el color de quien canta ('ella', 'el' o 'ambas') y le pone el foco encima. Sin nadie, vuelven las luces del lugar. */
   tenir(canta, color) {
     this.tinte.canta = canta;
     if (!canta) return;
@@ -183,12 +185,18 @@ export class Escenario {
     this.haces.forEach((h, i) => mezcla(h.material.color, l.haces[i % l.haces.length], .95));
     mezcla(this.tarima.color, this.decorado.tarima, .5);
     this.tarima.emissive.copy(k.color).multiplyScalar(.16 * f);
-    this.seguidor.visible = f > 0;
+    if (['ella', 'el', 'ambas'].includes(k.canta)) this.ultimoFoco = k.canta;           // al apagarse, se queda donde estaba
+    const a = this.ultimoFoco === 'ambas' ? ['ella', 'el'] : [this.ultimoFoco ?? 'ella'];
+    this.seguidores.forEach((s, i) => {
+      const m = f ? this[a[i]] : null;
+      if (m) {
+        // Recién prendido, aparece directo encima; si ya estaba, va hasta la otra.
+        s.position.x = s.visible ? s.position.x + (m.raiz.position.x - s.position.x) * va : m.raiz.position.x;
+        s.position.z = m.raiz.position.z;
+      }
+      s.visible = !!m;
+    });
     if (!f) return;
-    const m = this[k.canta] ?? this[this.ultimoFoco ?? 'ella'];
-    if (this[k.canta]) this.ultimoFoco = k.canta;
-    this.seguidor.position.x += (m.raiz.position.x - this.seguidor.position.x) * va;
-    this.seguidor.position.z = m.raiz.position.z;
     this.seguidor.children.forEach((x, i) => { x.material.color.copy(k.color); x.material.opacity = (i ? .5 : .2) * f; });
   }
 

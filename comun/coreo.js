@@ -1,31 +1,39 @@
-import { POSES } from './baile.js';
+import { POSES, pose } from './baile.js';
 
 const GIRO = 360;
-const TAM_FRASE = 4;                            // A y B, fáciles; C y D, un paso y su espejo
-
-// Los ritmos de una frase: [pose, cuánto dura], en golpes. Cada una dura 8 golpes. Primero se aprende despacio y después se repite al doble.
+// A y B son dos movimientos de cuerpo en espejo. C y D les dan aire a las piernas.
+// Cada frase dura 8 golpes. Primero se aprende despacio y después se repite al doble.
 const ritmo = (t) => t.split(' ').map((x) => ['ABCD'.indexOf(x[0]), { '': 1, '+': 1.5, '-': .5, '=': 2 }[x.slice(1)]]);
 const ESTROFAS = [
-  'A B A- B- A- B- C D C- D- C- D-',
-  'A+ B- A+ B- C D C- D- C- D-',
-  'A B C D A- B- A- B- C- D- C- D-',
+  'A B A- B- A- B- C D A- B- A- B-',
+  'A+ B- A+ B- C D A- B- A- B-',
+  'A B C D A- B- A- B- C- D- A- B-',
 ].map(ritmo);
-const ESTRIBILLO = ritmo('A- B- A- B- C D A- B- A- B- C- D- C- D-');
-// Para las lentas y para las que ya vienen rápidas: igual acelera, pero con más aire.
-const ESTROFAS_SUAVES = ['A= B= A B A- B- A- B-', 'A B A B C D C- D- C- D-', 'A+ B- A+ B- C= D='].map(ritmo);
-const ESTRIBILLO_SUAVE = ritmo('A B A- B- A- B- C D C- D- C- D-');
+const ESTRIBILLO = ritmo('A B A- B- C D A- B- C- D- A- B-');
+const ESTROFAS_SUAVES = ['A= B= C D A- B- A- B-', 'A B A B C D A- B- A- B-', 'A+ B- C= D= A B'].map(ritmo);
+const ESTRIBILLO_SUAVE = ritmo('A B A- B- A- B- C D A- B- A- B-');
 const LENTO = 2.2, APURADO = .7;                // segundos: un golpe nunca es más largo que eso, y un paso más corto ya pide aire
 const nombres = (lista) => new Set(POSES.filter((p) => lista.includes(p.nombre)));
-const FACILES = nombres([
-  'Avión', 'Festejo', 'Cactus', 'Jarra', 'Manos arriba', 'Bandeja', 'Bandeja al revés', 'Alitas', 'Corazón de bolsillo',
-]);
 const SEGUN_GRUPO = new Map([
   ['amor', nombres(['Corazón gigante', 'Corazón de bolsillo'])],
   ['saltar', nombres(['Festejo', 'Manos arriba'])],
   ['tristes', nombres(['Jarra', 'Bandeja', 'Bandeja al revés', 'Alitas', 'Corazón de bolsillo', 'Remo', 'Remo al revés'])],
 ]);
+const PARES_CUERPO = [
+  [
+    ['Cadera', 'Cadera para el otro lado'],
+    ['Cadera y mano en la cintura', 'Cadera y la otra mano en la cintura'],
+    ['Cadera y mano arriba', 'Cadera y la otra mano arriba'],
+  ],
+  [
+    ['Paso al costado', 'Paso para el otro lado'],
+    ['Paso y señalá', 'Paso y señalá al otro lado'],
+  ],
+].map((familia) => familia.map((par) => par.map(pose)));
+const RODILLAS = ['Rodilla y festejá', 'La otra rodilla y festejá'].map(pose);
+const AGACHE = pose('Manos en las rodillas');
 
-const angulos = (p) => [...p.izq, ...p.der];
+const angulos = (p) => [...(p.izq ?? [245, 275]), ...(p.der ?? [295, 265])];
 const firma = (p) => angulos(p).join(',');
 const reflejar = (g) => (540 - g) % GIRO;
 const porAngulos = new Map(POSES.map((p) => [firma(p), p]));
@@ -38,7 +46,6 @@ const PAREJAS = POSES.flatMap((p) => {
   if (par === p) return SIMETRICAS.filter((q) => q !== p).map((q) => [p, q]);
   return par ? [[p, par]] : [];
 });
-const APERTURAS = PAREJAS.filter((par) => par.every((p) => FACILES.has(p)));
 
 function distancia(a, b) {
   const fin = angulos(b);
@@ -74,7 +81,7 @@ const mediana = (l) => [...l].sort((a, b) => a - b)[l.length >> 1];
 function medios(pasos) {
   const cada = pasos.length > 1 ? mediana(pasos.slice(1).map((p, i) => p.t - pasos[i].t)) : 1.8, partes = cada >= LENTO ? 4 : 2;
   const salida = pasos.flatMap(({ t, fuerte = false }, i) => {
-    const hueco = Math.min(pasos[i + 1]?.t - t || 0, cada * 1.4);
+    const hueco = (pasos[i + 1]?.t ?? t) - t;
     return Array.from({ length: hueco ? partes : 1 }, (_, k) => ({ t: +(t + hueco * k / partes).toFixed(3), fuerte }));
   });
   return { salida, golpe: cada / (partes / 2) };
@@ -84,56 +91,72 @@ function medios(pasos) {
 export function armarCoreo({ id, grupo, pasos }) {
   if (!pasos.length) return [];
   const azar = azarDe(id), { salida: marcas, golpe } = medios(pasos);
-  const favoritas = SEGUN_GRUPO.get(grupo), suave = grupo === 'tristes' || golpe / 2 < APURADO;
+  const favoritas = SEGUN_GRUPO.get(grupo), triste = grupo === 'tristes', suave = triste || golpe / 2 < APURADO;
   // Cuanto más rápido van los pasos, menos giran los brazos de uno a otro.
-  const amplitud = Math.max(-1, Math.min(1, (golpe / 2 - .8) / .25)) - (grupo === 'tristes' ? .30 : 0);
+  const amplitud = Math.max(-1, Math.min(1, (golpe / 2 - .8) / .25)) - (triste ? .30 : 0);
   const cantidadEstrofas = azar() < .5 ? 2 : 3;
-  const inicios = new Set(), segundos = new Set(), aperturas = [];
+  const primeraFamilia = Math.floor(azar() * PARES_CUERPO.length);
+  const lado = Number(azar() < .5), otro = 1 - lado;
+  const soloCuerpo = 1 + Number(azar() < .5), usados = new Set();
 
-  const pesoPareja = ([a, b], anterior) => {
-    const propio = distancia(a, b);
-    const giro = anterior ? (distancia(anterior, a) + propio) / 2 : propio;
+  const pesoPareja = ([a, b], apertura) => {
+    const giro = (distancia(apertura[1], a) + distancia(a, b) + distancia(b, apertura[0])) / 3;
     const afinidad = Number(favoritas?.has(a) ?? false) + Number(favoritas?.has(b) ?? false);
     return Math.exp(amplitud * (giro - 52) / 18) * (1 + 5 * afinidad);
   };
 
-  // Cada frase reserva su primera pose. Así tampoco se repite en una
-  // unión si una frase se corta antes por un cambio de fuerza.
-  for (let i = 0; i <= cantidadEstrofas; i++) {
-    const opciones = APERTURAS.filter(([a, b]) => !inicios.has(a) && !inicios.has(b) && !segundos.has(a));
-    const apertura = sortear(opciones, azar, (par) => pesoPareja(par));
-    aperturas.push(apertura);
-    inicios.add(apertura[0]);
-    segundos.add(apertura[1]);
-  }
-  const disponibles = PAREJAS.filter((par) => par.every((p) => !inicios.has(p)));
-  const cierres = disponibles.filter(([a, b]) => espejo.get(a) === b && !FACILES.has(a)), usados = new Set();
-
-  const frases = aperturas.map((apertura) => {
-    const frase = [...apertura];
-    while (frase.length < TAM_FRASE) {
-      const ultimo = frase.at(-1), libres = cierres.filter(([a]) => a !== ultimo && !usados.has(a));
-      const par = sortear(libres.length ? libres : cierres, azar, (pareja) => pesoPareja(pareja, ultimo));
-      par.forEach((p) => usados.add(p));          // cada frase cierra con un paso distinto
-      frase.push(...par);
-    }
-    return frase;
+  const frases = Array.from({ length: cantidadEstrofas + 1 }, (_, i) => {
+    const familia = PARES_CUERPO[(primeraFamilia + i) % PARES_CUERPO.length];
+    const par = i === soloCuerpo ? familia[0] : sortear(familia.slice(1), azar, (p) => {
+      const arriba = p[0].nombre.endsWith('arriba');
+      return arriba ? (triste ? 0 : Math.exp(amplitud)) : 1;
+    });
+    const apertura = [par[lado], par[otro]];
+    const libres = PAREJAS.filter((p) => p.every((q) => !usados.has(q)));
+    const cierre = sortear(libres, azar, (p) => pesoPareja(p, apertura));
+    cierre.forEach((p) => usados.add(p));
+    return [...apertura, ...cierre];
   });
   const ritmos = suave ? ESTROFAS_SUAVES : ESTROFAS, primero = Math.floor(azar() * ritmos.length);
-  const conRitmo = (poses, r) => r.flatMap(([k, dura]) => [poses[k], ...Array(dura * 2 - 1).fill(null)]);       // una casilla cada medio golpe
-  const estribillo = conRitmo(frases[0], suave ? ESTRIBILLO_SUAVE : ESTRIBILLO);
-  const estrofas = frases.slice(1).map((f, i) => conRitmo(f, ritmos[(primero + i) % ritmos.length]));
+  const casillas = (r) => r.flatMap(([k, dura]) => [k, ...Array(dura * 2 - 1).fill(null)]);
+  const estribillo = [frases[0], casillas(suave ? ESTRIBILLO_SUAVE : ESTRIBILLO)];
+  const estrofas = frases.slice(1).map((f, i) => [f, casillas(ritmos[(primero + i) % ritmos.length])]);
 
-  let frase, posicion = Infinity, estrofa = 0, veniaFuerte;
+  let figuras, tiempos, posicion = Infinity, estrofa = 0, veniaFuerte;
+  let pareja = null, ultimoAgache = -7, ultimaRodilla = 0;
   const salida = [];
-  for (const { t, fuerte } of marcas) {
-    if (!(posicion < frase?.length) || fuerte !== veniaFuerte) {
-      frase = fuerte ? estribillo : estrofas[estrofa++ % estrofas.length];
+  for (const [i, { t, fuerte }] of marcas.entries()) {
+    // Si cambia la fuerza en medio de un par, terminá el movimiento del otro lado.
+    if (!pareja && (!(posicion < tiempos?.length) || fuerte !== veniaFuerte)) {
+      [figuras, tiempos] = fuerte ? estribillo : estrofas[estrofa++ % estrofas.length];
       posicion = 0;
       veniaFuerte = fuerte;
     }
-    const pose = frase[posicion++];
-    if (pose) salida.push({ t, pose, fuerte });
+    const k = tiempos[posicion++];
+    if (k === null) continue;
+    let figura = pareja ?? figuras[k];
+    if (pareja) pareja = null;
+    else if (k === 0) pareja = figuras[1];
+    else if (k === 2 && !triste && !fuerte) {
+      const paso = salida.length;
+      const respuesta = marcas[i + tiempos.indexOf(3, posicion) - posicion + 1];
+      // La rodilla lleva su espejo; reservá espacio entre pares para descansar.
+      if (paso - ultimaRodilla >= 18 && respuesta?.t - t >= .7) {
+        figura = RODILLAS[lado];
+        pareja = RODILLAS[otro];
+        ultimaRodilla = paso;
+      } else if (paso - ultimoAgache >= 7) {
+        figura = AGACHE;
+        ultimoAgache = paso;
+      }
+    }
+    salida.push({ t, pose: figura, fuerte });
+  }
+  // El final puede caer antes de la respuesta. Si queda espacio, completá el par en el último medio golpe.
+  if (pareja && marcas.at(-1).t > salida.at(-1).t) salida.push({ ...marcas.at(-1), pose: pareja });
+  else if (pareja && salida.length > 1) {
+    const anterior = salida.at(-2).pose;
+    salida.at(-1).pose = pose(anterior.nombre === 'Alitas' ? 'Jarra' : 'Alitas');
   }
   return salida;
 }

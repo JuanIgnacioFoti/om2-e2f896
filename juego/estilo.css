@@ -62,7 +62,12 @@ input[type=checkbox] { width: 26px; height: 26px; accent-color: var(--oro); }
 #cartel { position: fixed; left: 4vw; right: 4vw; top: 34%; text-align: center; white-space: pre-line; font-weight: 700; font-size: clamp(30px, 10vmin, 104px); line-height: 1.05; text-shadow: 0 3px 0 #0009, 0 0 26px #000c; pointer-events: none; text-wrap: balance; }
 .palabra { position: fixed; top: 26%; width: 34vw; text-align: center; font-weight: 700; font-size: clamp(24px, 6vmin, 64px); text-shadow: 0 3px 0 #0009, 0 0 18px #000a; pointer-events: none; opacity: 0; }
 #palabra-0 { left: 3vw; } #palabra-1 { right: 3vw; }
-@media (orientation: landscape) { .con-poses #cartel { right: 40vw; left: 3vw; } }
+/* Acostado, las poses ocupan la derecha: las palabras van a los costados de los personajes o, si solo bailan, arriba. Que no tapen caras. */
+@media (orientation: landscape) {
+  .con-poses #cartel { right: 40vw; left: 3vw; }
+  .con-poses.con-letra #palabra-0 { width: 24vw; } .con-poses.con-letra #palabra-1 { right: 23vw; width: 22vw; }
+  .con-poses:not(.con-letra) .palabra { top: 13%; } .con-poses:not(.con-letra) #palabra-1 { right: 38vw; }
+}
 .palabra.sale { animation: sale .95s ease-out; }
 @keyframes sale { 0% { opacity: 0; transform: scale(.6) rotate(-4deg); } 16% { opacity: 1; transform: scale(1.12) rotate(-4deg); } 70% { opacity: 1; transform: scale(1) rotate(-4deg); } 100% { opacity: 0; transform: translateY(-26px) rotate(-4deg); } }
 .globo { position: fixed; max-width: min(250px, 42vw); background: #fff6e6; color: #241a4a; border-radius: 16px; padding: 7px 14px; font-weight: 600; font-size: clamp(14px, 2.8vmin, 21px); line-height: 1.15; pointer-events: none; animation: globo 3s ease-out forwards; }

@@ -1,14 +1,78 @@
 // Lo que se dibuja encima del show: la letra con las notas y los muñequitos de la coreo.
+// Acostado, las poses van en una columna a la derecha (abajo la de ahora, gigante; arriba la que sigue, más chica) y la letra usa el resto
+// del ancho. Parado, las poses van arriba de la letra, a la derecha. Sin letra (modo baile), las poses son enormes.
 import { filasDe } from '../comun/renglones.js';
 
-const CREMA = '#fff6e6', TINTA = '#1a1436';
+const CREMA = '#fff6e6', TINTA = '#1a1436', CONTORNO = '#120d2a';
 export const COLOR = { ella: '#ffcf5a', el: '#c39bff', ambas: '#ff9ecb' };       // Taylor, amarillo; Olivia, violeta; las dos a la vez, rosa
+
+const ENTRA = 2.6;            // segundos antes de su momento: lo más temprano que una pose pasa al cuadro grande
+const AVISA = 6;              // segundos antes: desde cuándo se ve en el cuadro chico
+const PASA = .22;             // lo que tarda en pasar del cuadro chico al grande
+const FIGURA = .88;           // lo que mide el muñequito, en partes del cuadro
+const ANCHO = .86;            // el cuadro de las poses es un poco más alto que ancho, como el muñequito
+const COSTADO = .47;          // lo mismo para los costados: un brazo estirado no se tiene que salir de la pantalla
+const BORDE = .55;            // hasta dónde puede llegar algo del muñequito, desde su centro y en su alto (con FIGURA, queda adentro del cuadro)
+/** Cuánto se queda en la pose después de su momento: lo mismo que el muñeco del escenario (aguante, en juego.js). */
+const queda = (pasos, i) => Math.min(.45, ((pasos[i + 1]?.t ?? 1e9) - pasos[i].t) * .4);
+const entre = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const suave = (x) => x * x * (3 - 2 * x);
+const conAlfa = (color, a) => color + Math.round(entre(a) * 255).toString(16).padStart(2, '0');
+
+// ---------- El muñequito ----------
+// En unidades de su alto, con (0, 0) en el medio y la y para abajo: la cabeza llega a -0,48 y los pies apoyan en 0,42.
+
+const PIERNA = .21, BRAZO = .155, HOMBRO = .1, CADERA = .06;
+const LIBRES = [[258, 272], [282, 268]];        // los brazos que no hacen nada: colgando
+
+/** La rodilla entre la cadera y el pie, doblada para el lado «lado» (-1 = la izquierda de la pantalla). */
+function rodilla([hx, hy], [fx, fy], lado) {
+  const dx = fx - hx, dy = fy - hy, d = Math.hypot(dx, dy) || 1e-6, h = Math.sqrt(Math.max(0, PIERNA ** 2 - (d / 2) ** 2));
+  let px = -dy / d, py = dx / d;
+  if (px * lado < 0) { px = -px; py = -py; }
+  return [(hx + fx) / 2 + px * h, (hy + fy) / 2 + py * h];
+}
+
+/**
+ * Dónde va cada parte según el movimiento del cuerpo (los de HACE en baile.js, en espejo). Devuelve la cadera, los hombros, cuánto se inclinan,
+ * los pies, para dónde se doblan las rodillas (o dónde está la que sube), la flecha que muestra el movimiento y el pie que se apoya.
+ */
+export function esqueleto(cuerpo) {
+  const e = { cad: [0, 0], hom: [0, -.3], tuerce: 0, pies: [[-.085, .42], [.085, .42]], doblan: [-1, 1], alzada: null, flecha: null, apoya: null };
+  const s = cuerpo?.endsWith('I') ? -1 : 1;
+  if (cuerpo === 'caderaI' || cuerpo === 'caderaD') {
+    // La cadera sale para un lado y sube de ese lado; los hombros se quedan y se inclinan al revés.
+    Object.assign(e, { cad: [s * .1, .025], hom: [-s * .014, -.29], tuerce: s * .028, pies: [[-.095, .42], [.095, .42]], doblan: [s, s] });
+    e.flecha = [[s * .22, .02], [s * .43, .02]];
+  } else if (cuerpo === 'pasoI' || cuerpo === 'pasoD') {
+    // Todo el cuerpo se va para un lado: el pie de ese lado apoya lejos y el otro queda atrás.
+    Object.assign(e, { cad: [s * .12, .035], hom: [s * .1, -.265], pies: s < 0 ? [[-.33, .42], [.02, .42]] : [[-.02, .42], [.33, .42]] });
+    e.apoya = e.pies[s < 0 ? 0 : 1];
+    e.flecha = [[-s * .04, .54], [s * .42, .54]];
+  } else if (cuerpo === 'rodillaI' || cuerpo === 'rodillaD') {
+    // Parada en una pierna y la otra rodilla arriba, a la altura de la cadera.
+    Object.assign(e, { cad: [-s * .02, -.01], hom: [-s * .012, -.305] });
+    const lado = s < 0 ? 0 : 1, cadera = [e.cad[0] + (lado ? CADERA : -CADERA), e.cad[1]], rod = [cadera[0] + s * .135, cadera[1] - .13];
+    e.pies[1 - lado] = [-s * .065, .42];
+    e.pies[lado] = [rod[0] + s * .012, rod[1] + .2];
+    e.alzada = { lado, rodilla: rod };
+    e.flecha = [[s * .37, .2], [s * .37, -.1]];
+  } else if (cuerpo === 'agacharse') {
+    // Todo más abajo, con las rodillas abiertas.
+    Object.assign(e, { cad: [0, .15], hom: [0, -.13], pies: [[-.13, .42], [.13, .42]] });
+    e.flecha = [[0, -.49], [0, -.335]];
+  }
+  return e;
+}
+
+// ---------- La pantalla ----------
 
 export class Hud {
   constructor(lienzo) {
     this.lienzo = lienzo;
     this.c = lienzo.getContext('2d');
     this.traza = [];
+    this.zona = null;
   }
 
   limpiar() {
@@ -16,37 +80,28 @@ export class Hud {
     if (this.lienzo.width !== w || this.lienzo.height !== h) { this.lienzo.width = w; this.lienzo.height = h; }
     this.c.setTransform(d, 0, 0, d, 0, 0);
     this.c.clearRect(0, 0, innerWidth, innerHeight);
-    this.W = innerWidth; this.H = innerHeight;
-    // La letra, lo más grande que se pueda: se lee desde lejos, bailando. Acostado, dos filas; parado, tres.
-    this.acostado = this.W > this.H;
-    this.filas = this.acostado ? 2 : 3;
-    this.T = this.acostado ? Math.min(this.H * (this.H < 500 ? .155 : .108), this.W * .07) : Math.min(this.W * .125, this.H * .06);
-    this.porFila = Math.max(10, Math.floor(this.W * .92 / (this.T * .53)));
-  }
-
-  /** Muñequito de palitos con la pose. */
-  palitos(pose, x, y, t, color) {
-    const c = this.c, r = Math.PI / 180;
-    const punta = (p, g, l) => [p[0] + Math.cos(g * r) * l, p[1] - Math.sin(g * r) * l];
-    c.strokeStyle = c.fillStyle = color;
-    c.lineWidth = t * .078;
-    c.lineCap = c.lineJoin = 'round';
-    const hombro = y - t * .16, cadera = y + t * .14;
-    const linea = (...p) => { c.beginPath(); p.forEach((q, i) => (i ? c.lineTo(...q) : c.moveTo(...q))); c.stroke(); };
-    c.beginPath(); c.arc(x, y - t * .33, t * .09, 0, 7); c.fill();
-    c.beginPath(); c.moveTo(x - t * .10, hombro); c.lineTo(x + t * .10, hombro); c.lineTo(x + t * .07, cadera); c.lineTo(x - t * .07, cadera); c.closePath(); c.fill(); c.stroke();
-    linea([x - t * .05, cadera], [x - t * .1, y + t * .44]);
-    linea([x + t * .05, cadera], [x + t * .1, y + t * .44]);
-    for (const [s, [g1, g2]] of [[-1, pose.izq ?? [255, 275]], [1, pose.der ?? [285, 265]]]) {
-      const h = [x + s * t * .10, hombro], codo = punta(h, g1, t * .17);
-      linea(h, codo, punta(codo, g2, t * .17));
+    const ahora = performance.now();
+    if (this.W !== innerWidth || this.H !== innerHeight || ahora - (this.medido ?? 0) > 1000) {
+      // Los bordes del iPhone (la isla y la rayita de abajo) cambian al girarlo, a veces un rato después.
+      const antes = JSON.stringify([this.W, this.H, this.seguro]);
+      this.W = innerWidth; this.H = innerHeight; this.medido = ahora;
+      this.seguro = this.#bordes();
+      if (JSON.stringify([this.W, this.H, this.seguro]) !== antes) this.zona = null;
     }
+    this.acostado = this.W > this.H;
   }
 
-  /** Lo que mide el cuadro de las poses. grande = solo baile, sin letra. */
-  tamPose(grande, abajo) {
-    if (grande) return this.acostado ? this.H * (this.H < 500 ? .34 : .27) : this.W * .34;
-    return this.acostado ? Math.min(this.H * .235, (this.H - abajo - (this.H < 500 ? 44 : 90)) / 1.3) : this.W * .25;
+  /** Lo que no se ve en el iPhone (la isla, las esquinas y la rayita de abajo), en pixeles. */
+  #bordes() {
+    if (typeof document === 'undefined') return { t: 0, r: 0, b: 0, l: 0 };
+    if (!this.medidor) {
+      this.medidor = document.createElement('div');
+      this.medidor.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;'
+        + 'padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
+      document.body.append(this.medidor);
+    }
+    const s = getComputedStyle(this.medidor), n = (x) => parseFloat(x) || 0;
+    return { t: n(s.paddingTop), r: n(s.paddingRight), b: n(s.paddingBottom), l: n(s.paddingLeft) };
   }
 
   /**
@@ -54,84 +109,278 @@ export class Hud {
    * corre el escenario para que los personajes queden en el lugar libre: «corre» a la izquierda y «sube».
    */
   lugar({ letra, poses, grande }) {
-    const abajo = letra ? this.altoLetra : 8;
-    return {
-      abajo,
-      corre: poses && this.acostado ? this.tamPose(grande, abajo) * (grande ? .55 : .75) : 0,
-      sube: letra ? Math.min(this.altoLetra * .34, this.H * .17) : this.acostado ? this.H * .05 : 0,
-    };
+    if (!this.W) this.limpiar();
+    const k = `${this.W}x${this.H}|${!!letra}|${!!poses}|${!!grande}`;
+    if (this.zona?.k !== k) this.zona = this.#repartir(!!letra, !!poses, k);
+    const { abajo, corre, sube } = this.zona;
+    return { abajo, corre, sube };
   }
 
-  /**
-   * La fila de poses: corren hacia la izquierda y hay que estar en la pose cuando llegan al marco.
-   * de(t): a quién le toca la de ese momento, 'ella', 'el' o 'ambas' (color).
-   */
-  coreo(pasos, t, { de, grande, abajo }) {
-    const c = this.c, tam = this.tamPose(grande, abajo), y = this.H - abajo - tam * .62, v = tam * 1.5;      // v: lo que corren por segundo
-    const marco = this.W - tam * (this.acostado ? 3.1 : 2.35), seg = (this.W - marco) / v + .4, color = (q) => COLOR[q] ?? CREMA;
-    const proximos = pasos.filter((p) => p.t > t - .3 && p.t < t + seg);
-    if (!proximos.length) return;
-    c.save();
-    c.beginPath(); c.roundRect(marco - tam * .58, y - tam * .62, this.W - marco + tam * 1.2, tam * 1.22, tam * .16);
-    c.fillStyle = '#1a1436c4'; c.fill(); c.clip();
-    for (const p of proximos.reverse()) {
-      const x = marco + (p.t < t ? (p.t - t) * .4 : p.t - t) * v, cerca = Math.max(0, 1 - Math.abs(p.t - t) / .3);
-      c.globalAlpha = p.t < t ? Math.max(0, 1 - (t - p.t) / .3) : 1;
-      this.palitos(p.pose, x, y, tam * (.8 + .22 * cerca), color(de(p.t)));
+  #repartir(letra, poses, k) {
+    const { W, H } = this, s = this.seguro ?? { t: 0, r: 0, b: 0, l: 0 }, acostado = W > H, chico = Math.min(W, H) < 500;
+    const m = Math.max(6, Math.min(W, H) * .018), piso = Math.max(m * .8, s.b);
+    const izq = Math.max(m, s.l), der = W - Math.max(m, s.r);
+    const arriba = Math.max(acostado && chico ? 6 : 10, s.t) + (chico ? 48 : 72);     // el marcador
+    // La letra: lo más grande que se pueda, para leerla de lejos. Con las poses al lado, un poco menos (nunca menos del 12 % del alto).
+    const T = !acostado ? Math.min(W * .125, H * .06) : poses ? H * (chico ? .128 : .1) : Math.min(H * (chico ? .155 : .108), W * .07);
+    const z = { k, acostado, x0: izq, x1: der, filas: acostado ? 2 : 3, T, T2: T * (acostado ? .78 : .8), B: T * (acostado ? .8 : .9), corre: 0, sube: 0 };
+    z.alto = letra ? z.B + .92 * T + .33 * T + .75 * z.T2 + (z.filas - 2) * 1.08 * z.T2 + .28 * z.T2 + piso : 0;
+    z.abajo = letra ? z.alto : 8;
+
+    if (poses) {
+      if (acostado && letra) {
+        // Una columna a la derecha, a todo lo alto: abajo la de ahora y arriba, más chica, la que sigue.
+        let b = Math.min((H - arriba - piso - m) / 1.36, W * .3 / ANCHO);
+        if (!chico) b = Math.min(b, H * .46);
+        z.grande = { x: der - b * ANCHO, y: H - piso - b, w: b * ANCHO, h: b };
+        const n = Math.min(b * .42, z.grande.y - m - arriba);
+        z.sigue = { x: der - (b * ANCHO + n) / 2, y: z.grande.y - m - n, w: n, h: n, hacia: 'abajo' };
+        z.x1 = z.grande.x - m * 1.5;
+      } else if (acostado) {
+        // Sin letra: la de ahora, a todo lo alto, y la que sigue al lado.
+        const b = Math.min(H - arriba - piso, W * .36 / ANCHO), n = b * .42;
+        z.grande = { x: der - b * ANCHO, y: H - piso - b, w: b * ANCHO, h: b };
+        z.sigue = { x: z.grande.x - m - n, y: H - piso - n, w: n, h: n, hacia: 'derecha' };
+      } else {
+        const base = letra ? H - z.alto - m : H - piso, b = Math.min(W * (letra ? .46 : .56) / ANCHO, (base - arriba) * .5), n = b * .44;
+        z.grande = { x: der - b * ANCHO, y: base - b, w: b * ANCHO, h: b };
+        z.sigue = { x: z.grande.x - m * 1.6 - n, y: base - n, w: n, h: n, hacia: 'derecha' };
+      }
     }
-    c.restore();
-    const pulso = Math.max(0, 1 - Math.abs(proximos.at(-1).t - t) / .25);
-    c.strokeStyle = color(de(t));
-    c.lineWidth = 3 + pulso * 6;
-    c.beginPath(); c.roundRect(marco - tam * .54, y - tam * .56, tam * 1.08, tam * 1.1, tam * .14); c.stroke();
-  }
-
-  /** Las filas de la letra para este tamaño de pantalla (se arman una sola vez). */
-  #filasDe(cancion) {
-    const k = `${cancion.id}|${this.porFila}`;
-    if (this.clave !== k) { this.clave = k; this.lista = filasDe(cancion, this.porFila); this.sube = { i: 0, t: -9 }; }
-    return this.lista;
+    z.porFila = Math.max(10, Math.floor((z.x1 - z.x0) * .96 / (T * .53)));
+    // Los personajes, en el lugar que queda libre.
+    if (acostado && z.grande) z.corre = W / 2 - (izq + Math.min(z.grande.x, z.sigue.x)) / 2;
+    z.sube = letra ? Math.min(z.alto * (acostado ? .4 : .34), H * .17) : acostado ? H * .05 : 0;
+    return z;
   }
 
   /** Lo que ocupa abajo la letra, con las notas. */
-  get altoLetra() { return this.T * (.95 + this.filas * 1.14 + .22); }
+  get altoLetra() { return (this.zona ?? this.#repartir(true, false, '')).alto; }
+
+  // ---------- Coreo ----------
+
+  /**
+   * Las poses: la de ahora, gigante, se va llenando de color hasta su momento, y ahí se prende. La que sigue espera en el cuadro chico y,
+   * cuando la de ahora termina, pasa al grande. de(t): a quién le toca la de ese momento, 'ella', 'el' o 'ambas' (color).
+   */
+  coreo(pasos, t, { de } = {}) {
+    const z = this.zona;
+    if (!z?.grande || !(z.sigue.h > 8) || !pasos?.length) return;           // (al girar el celu, la pantalla puede medir casi cero un instante)
+    const c = this.c, G = z.grande, S = z.sigue, tinta = (p) => COLOR[de?.(p.t)] ?? CREMA;
+    let i = pasos.findIndex((p, k) => p.t + queda(pasos, k) > t);
+    if (i < 0) i = pasos.length;
+    const p = pasos[i], ant = pasos[i - 1], sig = pasos[i + 1];
+    const sale = ant ? ant.t + queda(pasos, i - 1) : -1e9, entra = p ? Math.max(sale, p.t - ENTRA) : 1e9;
+    const visible = Math.max(p ? entre((AVISA - (p.t - t)) / .5) : 0, entre(1 - (t - sale) / .4));
+    if (visible <= 0) return;
+    const pasa = t >= entra ? suave(entre((t - entra) / Math.min(PASA, (p.t - entra) * .5))) : 0;    // 0 = en el chico, 1 = en el grande
+    const ya = p && t >= p.t ? entre(1 - (t - p.t) / queda(pasos, i)) : 0;                            // 1 = justo en su momento
+    const llena = t >= entra ? entre((t - entra) / (p.t - entra)) : 0;
+    const chica = pasa > .5 ? (sig && sig.t - t < AVISA ? sig : null) : p && p.t - t < AVISA ? p : null;    // la que se ve en el cuadro chico
+    const centro = (q) => [q.x + q.w / 2, q.y + q.h / 2];
+
+    c.save();
+    c.globalAlpha = visible;
+    this.#cuadro(S, chica ? tinta(chica) : '#8a7cc8', { fondo: '#1a1436bb', ancho: Math.max(2, S.h * .025) });
+    const enGrande = pasa > 0 ? p : null, color = tinta(enGrande ?? ant ?? p);
+    this.#cuadro(G, color, { fondo: '#1a1436dd', llena: pasa * llena, prende: ya, ancho: Math.max(3, G.h * .016) + ya * G.h * .035 });
+    if (chica) this.#flechita(z, tinta(chica));
+
+    // La anterior se va del cuadro grande.
+    const fuera = entre((t - sale) / PASA);
+    if (ant && fuera < 1) {
+      const [x, y] = centro(G);
+      c.globalAlpha = visible * (1 - fuera);
+      this.palitos(ant.pose, x, y + fuera * G.h * .08, G.h * FIGURA * (1 - .12 * fuera), tinta(ant));
+    }
+    // La de ahora: del chico al grande, y un saltito cuando llega su momento.
+    if (p && p.t - t < AVISA) {
+      const [x0, y0] = centro(S), [x1, y1] = centro(G), tam = (S.h + (G.h - S.h) * pasa) * FIGURA * (1 + .07 * ya * ya);
+      c.globalAlpha = visible * (pasa > 0 ? 1 : entre((AVISA - (p.t - t)) / .5));
+      this.palitos(p.pose, x0 + (x1 - x0) * pasa, y0 + (y1 - y0) * pasa, tam, tinta(p), { vaiven: pasa > .9 ? t : null });
+    }
+    // La que sigue aparece en el chico.
+    if (sig && pasa > 0 && sig.t - t < AVISA) {
+      const [x, y] = centro(S);
+      c.globalAlpha = visible * pasa;
+      this.palitos(sig.pose, x, y, S.h * FIGURA, tinta(sig));
+    }
+    c.restore();
+  }
+
+  /** Un cuadro de las poses. llena: cuánto subió el color (hasta su momento); prende: 1 justo en su momento. */
+  #cuadro(q, color, { fondo, llena = 0, prende = 0, ancho }) {
+    const c = this.c;
+    if (!(q.w > 0 && q.h > 0)) return;
+    c.beginPath(); c.roundRect(q.x, q.y, q.w, q.h, Math.min(q.w, q.h) * .1);
+    c.fillStyle = fondo; c.fill();
+    if (llena > 0) {
+      c.save(); c.clip();
+      const h = q.h * llena, y = q.y + q.h - h;
+      c.fillStyle = conAlfa(color, prende > 0 ? .22 + .32 * prende : .3);
+      c.fillRect(q.x, y, q.w, h);
+      if (llena < 1) { c.fillStyle = color; c.fillRect(q.x, y, q.w, Math.max(3, q.h * .016)); }     // el borde de lo que sube
+      c.restore();
+    }
+    c.strokeStyle = color; c.lineWidth = ancho; c.stroke();
+  }
+
+  /** La flechita del cuadro chico al grande. */
+  #flechita(z, color) {
+    const c = this.c, G = z.grande, S = z.sigue, l = G.h * .075, abajo = S.hacia === 'abajo';
+    const [x, y] = abajo ? [S.x + S.w / 2, (S.y + S.h + G.y) / 2] : [(S.x + S.w + G.x) / 2, S.y + S.h / 2];
+    c.beginPath();
+    if (abajo) { c.moveTo(x - l, y - l * .45); c.lineTo(x + l, y - l * .45); c.lineTo(x, y + l * .6); } else { c.moveTo(x - l * .45, y - l); c.lineTo(x - l * .45, y + l); c.lineTo(x + l * .6, y); }
+    c.closePath();
+    c.lineJoin = 'round'; c.lineWidth = Math.max(3, l * .35); c.strokeStyle = CONTORNO; c.stroke();
+    c.fillStyle = color; c.fill();
+  }
+
+  /**
+   * Muñequito de cuerpo entero con la pose, centrado en (x, y) y de «alto» pixeles. Lo que hay que mover va grueso y con brillo; un brazo
+   * libre (null), finito y apagado. vaiven: el tiempo, para que la flecha se mueva (null = quieta).
+   */
+  palitos(pose, x, y, alto, color, { vaiven = null } = {}) {
+    const c = this.c, e = esqueleto(pose.cuerpo), alfa = c.globalAlpha, conCuerpo = !!pose.cuerpo, r = Math.PI / 180;
+    const punta = (p, g, l) => [p[0] + Math.cos(g * r) * l, p[1] - Math.sin(g * r) * l];
+    const [cx, cy] = e.cad, [hx, hy] = e.hom;
+    const caderas = [[cx - CADERA, cy + e.tuerce], [cx + CADERA, cy - e.tuerce]];
+    const hombros = [[hx - HOMBRO, hy - e.tuerce * .7], [hx + HOMBRO, hy + e.tuerce * .7]];
+    const cabeza = [hx, hy - .118];
+
+    // Las partes: líneas (con su ancho), círculos y el torso. fuerte = lo que hay que mover. Los brazos van aparte y arriba del torso:
+    // si no, uno que cruza por delante se pierde (es del mismo color).
+    const libres = [], brazos = [], cuerpo = [];
+    [pose.izq, pose.der].forEach((b, k) => {
+      const codo = punta(hombros[k], (b ?? LIBRES[k])[0], BRAZO), mano = punta(codo, (b ?? LIBRES[k])[1], BRAZO);
+      (b ? brazos : libres).push({ linea: [hombros[k], codo, mano], ancho: b ? .07 : .042, fuerte: !!b }, { punto: mano, radio: b ? .036 : .024, fuerte: !!b });
+    });
+    caderas.forEach((h, k) => {
+      const pie = e.pies[k], rod = e.alzada?.lado === k ? e.alzada.rodilla : rodilla(h, pie, e.doblan[k]), afuera = k ? 1 : -1;
+      cuerpo.push({ linea: [h, rod, pie, [pie[0] + afuera * .045, pie[1] + .008]], ancho: conCuerpo ? .072 : .058, fuerte: conCuerpo });
+    });
+    const torso = [[hombros[0][0] - .012, hombros[0][1]], [hombros[1][0] + .012, hombros[1][1]], [caderas[1][0] + .014, caderas[1][1]], [caderas[0][0] - .014, caderas[0][1]]];
+    cuerpo.push({ torso, fuerte: pose.cuerpo === 'caderaI' || pose.cuerpo === 'caderaD' || pose.cuerpo === 'agacharse' }, { punto: cabeza, radio: .068 });
+
+    // Los pies quedan siempre en el mismo lugar, salvo que algo (las manos bien arriba) se salga del cuadro: ahí se baja, o se achica.
+    let arriba = Infinity, abajo = -Infinity, izq = Infinity, der = -Infinity, k = 1, dy = .02;
+    const mira = (q, m) => { arriba = Math.min(arriba, q[1] - m); abajo = Math.max(abajo, q[1] + m); izq = Math.min(izq, q[0] - m); der = Math.max(der, q[0] + m); };
+    for (const f of [...libres, ...cuerpo, ...brazos]) {
+      if (f.punto) mira(f.punto, f.radio + .02); else (f.linea ?? f.torso).forEach((q) => mira(q, (f.ancho ?? .02) / 2 + .02));
+    }
+    e.flecha?.forEach((q) => mira(q, .07));
+    if (abajo - arriba > 2 * BORDE) { k = 2 * BORDE / (abajo - arriba); dy = -(arriba + abajo) / 2; } else if (arriba + dy < -BORDE) dy = -BORDE - arriba; else if (abajo + dy > BORDE) dy = BORDE - abajo;
+    const sobraI = Math.max(0, -COSTADO - izq), sobraD = Math.max(0, der - COSTADO), dx = sobraI && sobraD ? 0 : sobraI - sobraD;
+
+    c.save();
+    c.translate(x, y); c.scale(alto * k, alto * k); c.translate(dx, dy);
+    c.lineCap = c.lineJoin = 'round';
+    const camino = (f) => {
+      c.beginPath();
+      if (f.punto) c.arc(f.punto[0], f.punto[1], f.radio, 0, 7);
+      else (f.linea ?? f.torso).forEach((q, i) => (i ? c.lineTo(...q) : c.moveTo(...q)));
+      if (f.torso) c.closePath();
+    };
+    // Primero todos los brillos, después todos los contornos y arriba los colores: así las uniones no quedan marcadas.
+    const capas = (lista, brillo) => {
+      if (brillo) {
+        c.strokeStyle = c.fillStyle = '#ffffff';
+        c.globalAlpha = alfa * .3;
+        for (const f of lista.filter((x) => x.fuerte)) { camino(f); c.lineWidth = (f.ancho ?? .03) + .075; c.stroke(); if (!f.linea) c.fill(); }
+      }
+      c.globalAlpha = alfa * (brillo ? 1 : .45);
+      c.strokeStyle = c.fillStyle = CONTORNO;
+      for (const f of lista) { camino(f); c.lineWidth = (f.ancho ?? 0) + .036; c.stroke(); if (!f.linea) c.fill(); }
+      c.strokeStyle = c.fillStyle = color;
+      for (const f of lista) { camino(f); c.lineWidth = f.ancho ?? .016; if (f.linea) c.stroke(); else { c.fill(); if (f.torso) c.stroke(); } }
+    };
+    if (e.apoya) {                                 // la sombrita del pie que apoya
+      c.globalAlpha = alfa * .55; c.fillStyle = color;
+      c.beginPath(); c.ellipse(e.apoya[0], e.apoya[1] + .03, .085, .02, 0, 0, 7); c.fill();
+    }
+    capas(libres, false);
+    capas(cuerpo, true);
+    capas(brazos, true);
+    if (e.flecha) {
+      const [[x0, y0], [x1, y1]] = e.flecha, d = Math.hypot(x1 - x0, y1 - y0), ux = (x1 - x0) / d, uy = (y1 - y0) / d;
+      const corre = vaiven === null ? 0 : (Math.sin(vaiven * 9) * .5 + .5) * .035;
+      c.globalAlpha = alfa;
+      this.#flecha([x0 + ux * corre, y0 + uy * corre], [x1 + ux * corre, y1 + uy * corre], .05);
+    }
+    c.restore();
+  }
+
+  /** Flecha gruesa, crema con borde oscuro, de «de» a «a» (en las unidades de lo que se esté dibujando). */
+  #flecha([x0, y0], [x1, y1], ancho) {
+    const c = this.c, d = Math.hypot(x1 - x0, y1 - y0), ux = (x1 - x0) / d, uy = (y1 - y0) / d, px = -uy, py = ux;
+    const cabeza = ancho * 2.4, bx = x1 - ux * cabeza * .85, by = y1 - uy * cabeza * .85;
+    const q = (x, y, k) => [x + px * k, y + py * k];
+    c.beginPath();
+    [q(x0, y0, ancho / 2), q(bx, by, ancho / 2), q(bx, by, cabeza / 2), [x1, y1], q(bx, by, -cabeza / 2), q(bx, by, -ancho / 2), q(x0, y0, -ancho / 2)]
+      .forEach((p, i) => (i ? c.lineTo(...p) : c.moveTo(...p)));
+    c.closePath();
+    c.lineJoin = 'round'; c.lineWidth = .034; c.strokeStyle = CONTORNO; c.stroke();
+    c.fillStyle = CREMA; c.fill();
+  }
+
+  // ---------- Letra ----------
+
+  /**
+   * Las filas de la letra para este tamaño de pantalla (se arman una sola vez). Las que empiezan un turno llevan el nombre adelante:
+   * esas se cortan un poco más cortas, así no hay que achicar la letra.
+   */
+  #filasDe(cancion, de, nombre) {
+    const z = this.zona, k = `${cancion.id}|${z.porFila}`;
+    if (this.clave !== k) {
+      this.clave = k;
+      const todas = filasDe(cancion, z.porFila), cortas = filasDe(cancion, Math.max(8, z.porFila - 5));
+      const conNombre = (r) => !!nombre(de(r)) && (r === 0 || de(r) !== de(r - 1));
+      this.lista = cancion.renglones.flatMap((_, r) => (conNombre(r) ? cortas : todas).filter((f) => f.renglon === r));
+      this.sube = { i: 0, t: -9 };
+    }
+    return this.lista;
+  }
 
   /**
    * Letra y notas. nota = lo que se canta ahora; de(renglón) = quién lo canta; nombre(g) = cómo se llama. Devuelve el alto que ocupó.
-   * Arriba, lo que se canta; abajo, lo que viene, del color de quien lo canta. Al terminar una fila, las de abajo suben.
+   * Arriba, lo que se canta; abajo, más chico, lo que viene, del color de quien lo canta. Al terminar una fila, las de abajo suben y crecen.
    */
   letra(cancion, t, { nota, de, nombre }) {
-    const { notas, renglones } = cancion, c = this.c, W = this.W, T = this.T, filas = this.#filasDe(cancion);
+    if (!this.zona) this.lugar({ letra: true, poses: false });
+    const z = this.zona, { notas, renglones } = cancion, c = this.c, { T, T2, B } = z, filas = this.#filasDe(cancion, de, nombre);
     const i = filas.findIndex((x) => t < x.fin + .1);
-    if (i < 0) return 0;
-    const r = filas[i].renglon, R = renglones[r], alto = this.altoLetra, y0 = this.H - alto;
-    const g = c.createLinearGradient(0, y0 - T * .9, 0, this.H);
+    if (i < 0 || !(z.x1 - z.x0 > 40)) return 0;
+    const r = filas[i].renglon, R = renglones[r], y0 = this.H - z.alto;
+    const g = c.createLinearGradient(0, y0 - T * .7, 0, this.H);
     g.addColorStop(0, '#1a143600'); g.addColorStop(.22, '#1a1436d9'); g.addColorStop(1, '#1a1436f5');
-    c.fillStyle = g; c.fillRect(0, y0 - T * .9, W, this.H);
+    c.fillStyle = g; c.fillRect(0, y0 - T * .7, this.W, this.H);
     this.#notas(notas, R, t, nota, COLOR[de(r)], y0);
     if (this.sube.i !== i) this.sube = { i, t };
-    const falta = Math.max(0, 1 - (t - this.sube.t) / .2) ** 2, y1 = y0 + T * .95;       // 1 = recién empieza a subir
-    for (let k = i; k < Math.min(filas.length, i + this.filas); k++) {
-      const f = filas[k], q = de(f.renglon), antes = filas[k - 1], ultima = k === i + this.filas - 1;
+    const falta = Math.max(0, 1 - (t - this.sube.t) / .2) ** 2;       // 1 = recién empieza a subir
+    // Dónde va la fila «j» (0 = la de ahora, 1 = la que sigue…) y de qué tamaño: entre una y otra, se interpola.
+    const base0 = y0 + B + .92 * T, base1 = base0 + .33 * T + .75 * T2;
+    const Y = (j) => (j <= 1 ? base0 + (base1 - base0) * j : base1 + (j - 1) * 1.08 * T2), tam = (j) => T + (T2 - T) * entre(j);
+    for (let k = i; k < Math.min(filas.length, i + z.filas); k++) {
+      const f = filas[k], q = de(f.renglon), antes = filas[k - 1], ultima = k === i + z.filas - 1, j = k - i + falta * (ultima ? .3 : 1);
       // Al empezar cada turno va el nombre, para que se sepa de quién es lo que viene.
       const nuevo = !antes || de(antes.renglon) !== q;
-      this.#fila(f, t, y1 + (k - i + falta * (ultima ? .3 : 1) + .82) * T * 1.14, { color: COLOR[q], ahora: k === i, aparece: (k === i ? 1 : .78) * (ultima ? 1 - falta : 1), cartel: nuevo ? nombre(q) : null });
+      this.#fila(f, t, Y(j), { tam: tam(j), color: COLOR[q], ahora: k === i, aparece: (k === i ? 1 : .8) * (ultima ? 1 - falta : 1), cartel: nuevo ? nombre(q) : null });
     }
-    return alto + T * .5;
+    return z.alto;
   }
 
-  #fila(f, t, y, { color, ahora, aparece, cartel }) {
-    const c = this.c, W = this.W;
-    let T = this.T;
+  #fila(f, t, y, { tam, color, ahora, aparece, cartel }) {
+    const c = this.c, { x0, x1 } = this.zona;
+    let T = tam;
     const letra = (x) => { c.font = `600 ${x}px Fredoka, sans-serif`; };
     c.textAlign = 'left'; c.textBaseline = 'alphabetic'; c.lineJoin = 'round';
     letra(T * .5);
     let chapa = cartel ? c.measureText(cartel).width + T * .5 : 0;
     letra(T);
     let total = c.measureText(f.texto).width;
-    const sobra = W * .95 / (total + chapa * 1.12);
+    const sobra = Math.max(1, x1 - x0) * .97 / (total + chapa * 1.12);
     if (sobra < 1) { T *= sobra; total *= sobra; chapa *= sobra; letra(T); }
-    let x = (W - total - chapa * 1.12) / 2;
+    let x = x0 + (x1 - x0 - total - chapa * 1.12) / 2;
     c.globalAlpha = aparece;
     if (cartel) {
       c.fillStyle = color;
@@ -161,9 +410,9 @@ export class Hud {
 
   /** Las notas del renglón, y arriba lo que se está cantando. */
   #notas(notas, R, t, nota, color, y0) {
-    const c = this.c, W = this.W, B = this.T * .95, x0 = W * .06, ancho = W * .88, dur = R.fin - R.inicio, X = (s) => x0 + (s - R.inicio) / dur * ancho;
+    const c = this.c, { x0: a, x1: b, B } = this.zona, x0 = a + (b - a) * .02, ancho = (b - a) * .96, dur = R.fin - R.inicio, X = (s) => x0 + (s - R.inicio) / dur * ancho;
     const suyas = notas.slice(R.desde, R.hasta), min = Math.min(...suyas.map((n) => n.midi)), max = Math.max(...suyas.map((n) => n.midi));
-    const gr = B * .17, paso = Math.min(B * .1, B * .62 / Math.max(1, max - min)), Y = (m) => y0 + B * .45 - (m - (min + max) / 2) * paso;
+    const gr = B * .2, paso = Math.min(B * .11, B * .62 / Math.max(1, max - min)), Y = (m) => y0 + B * .5 - (m - (min + max) / 2) * paso;
     for (const n of suyas) {
       const ya = t > n.fin, ahora = t >= n.inicio && !ya;
       c.fillStyle = ahora ? color : ya ? '#7a6cb8' : '#b9addf';
@@ -179,8 +428,8 @@ export class Hud {
     this.traza = this.traza.filter((p) => p.t >= R.inicio - .05 && p.t <= t + .1);
     for (const p of this.traza) {
       c.fillStyle = p.bien ? '#7dffb0' : '#ff8a80';
-      c.beginPath(); c.arc(X(p.t), Math.max(y0 - B * .1, Math.min(y0 + B, Y(p.m))), gr * .38, 0, 7); c.fill();
+      c.beginPath(); c.arc(X(p.t), Math.max(y0 - B * .05, Math.min(y0 + B * 1.05, Y(p.m))), gr * .38, 0, 7); c.fill();
     }
-    if (t > R.inicio - .6) { c.fillStyle = CREMA; c.fillRect(X(Math.max(R.inicio, t)) - 1.5, y0 - B * .05, 3, B); }
+    if (t > R.inicio - .6) { c.fillStyle = CREMA; c.fillRect(X(Math.max(R.inicio, t)) - 1.5, y0, 3, B); }
   }
 }

@@ -2,8 +2,9 @@ import { Escenario } from '../comun/escenario.js';
 import { Camara, ES_CELU } from '../comun/camara.js';
 import { Microfono } from '../comun/microfono.js';
 import { Musica } from '../comun/musica.js';
+import { armarCoreo } from '../comun/coreo.js';
 import { PuntajeCanto, PuntajeBaile, estrellas } from '../comun/puntaje.js';
-import { P, POSES, POSES_CUERPO, pose, puntosPose, seguirReferencia, medirCuerpo, gestoDe, brazos, palabra } from '../comun/baile.js';
+import { P, POSES, POSES_CUERPO, POSES_COMBINADAS, pose, puntosPose, seguirReferencia, medirCuerpo, gestoDe, brazos, palabra } from '../comun/baile.js';
 import { CamaraSimulada, vozSimulada } from './simulador.js';
 import { Hud, COLOR } from './hud.js';
 import { TEMAS } from './temas/todos.js';
@@ -211,10 +212,7 @@ async function antesDe(f) {
   [esc.ella, esc.el].forEach((m) => { m.viento = plan.viento; });
   pantalla('chat');
   if (f.previa) {                                 // la charla privada que cuenta cómo empezó todo
-    const integrantes = $('chat').querySelector('header small'), grupo = integrantes.textContent;
-    integrantes.textContent = 'Chat privado';
     await chatear(f.previa, { titulo: 'Taylor y Olivia', entre: ['taylor', 'olivia'], boton: 'Seguir', rapido: AUTO !== null, alLlegar: reaccionar });
-    integrantes.textContent = grupo;
     musica.tic(true);
   }
   await chatear(f.antes.map((m) => m.map((x) => x.replace('{cancion}', suya.titulo))), { titulo: 'S.O.S. gira 🎄', boton: '¡Vamos!', rapido: AUTO !== null, alLlegar: reaccionar, alElegir: () => musica.tic(true) });
@@ -479,11 +477,12 @@ const deQuien = (c, r) => cantaSiempre(plan.modo) ?? ((c.renglones[r].turno ?? M
 const cambiosDe = (c) => c.renglones.flatMap((r, i) => (i && deQuien(c, i) !== deQuien(c, i - 1) ? [{ t: c.renglones[i - 1].fin, de: deQuien(c, i) }] : []));
 const AVISO = 3.2;                                 // segundos antes del cambio: empiezan a alternarse los colores
 
-const TODAS = [...POSES_CUERPO, ...POSES];       // ?todas: pasan todas las poses en orden, para probarlas
+const TODAS = [...POSES_CUERPO, ...POSES_COMBINADAS, ...POSES];       // ?todas: pasan todas las poses en orden, para probarlas
 
 function empezarShow() {
-  const c = cancionDe(plan.cancion);
+  const c = { ...cancionDe(plan.cancion) };
   if (url.has('todas')) c.pasos = c.pasos.map((p, i) => ({ ...p, pose: TODAS[i % TODAS.length] }));
+  else if (c.eventos) c.pasos = armarCoreo(c);         // las libres; las de ellos ya la traen armada (completarCancion)
   const izq = op.alReves ? 'el' : 'ella', der = op.alReves ? 'ella' : 'el';
   const gente = op.jugadores === 2 ? [izq, der] : [izq];
   const solo = op.jugadores === 1;
@@ -533,7 +532,7 @@ const puntosHasta = (g) => {
   return Math.round(10000 * s / n);
 };
 
-const frases = (bien) => (plan.sinDisfraz ? (bien ? BIEN_FINAL : MAL_FINAL) : bien ? BIEN : MAL);
+const frases = (bien) => (plan.sinDisfraz ? (bien ? BIEN_FINAL : MAL_FINAL) : bien ? BIEN : MAL).filter((x) => plan.modo !== 'baile' || !/cant[ae]n?\b/i.test(x));      // si solo bailan, nada de cómo cantan
 
 function sumar(g, puntos, peso) {
   const antes = show.disfraz, buu = plan.sinDisfraz ? () => musica.festejar(.4) : () => musica.abuchear(1);
@@ -690,6 +689,7 @@ function cuadroShow(dt) {
     hud.coreo(c.pasos, t, { de: s.solo ? () => s.gente[0] : baile ? () => 'ambas' : otra, grande: baile, abajo });
   }
   document.body.classList.toggle('con-poses', plan.modo !== 'canto');
+  document.body.classList.toggle('con-letra', conLetra);
   // Los personajes, en el lugar que queda libre.
   encuadrarShow(corre, sube);
   if (t > (url.has('corto') ? c.intro + 12 : c.dura)) terminar();

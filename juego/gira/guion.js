@@ -125,10 +125,10 @@ export const FECHAS = [
       ['diario', 'Rescatan una peluca del mar', '«Respiraba», asegura el guardavidas'],
     ],
     bis: {
-      cancion: 'jingle-bells', propia: 'stupid-song', grito: 'Desde el agua gritan: «¡Otra, otra!»',
+      cancion: 'jingle-bells', propia: 'baby', grito: 'Desde el agua gritan: «¡Otra, Justin, otra!»',
       mensajes: [
-        ['taylor', '¿Un bis? ¿En la playa? ¿Con 38 grados?'],
-        ['manager', 'En la segunda canción las pelucas ya hacían la coreo solas.'],
+        ['taylor', '¿Y por qué en el bis el público gritaba «Justin»?'],
+        ['manager', 'No pregunten. Vendimos 300 remeras de Justin.'],
       ],
     },
   },

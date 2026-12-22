@@ -27,6 +27,12 @@
 .grupo-chat { display: flex; align-items: center; padding-left: 5px; }
 .avatar-chat { display: block; width: 34px; height: 34px; border-radius: 50%; }
 .grupo-chat .avatar-chat { width: 25px; height: 25px; margin-left: -5px; border: 2px solid #342650; }
+.celular.privado { border-color: #9a7189; }
+.celular.privado header { background: #4a2d46; border-bottom-color: #79516a; }
+.celular.privado header small { display: block; }
+.privado .grupo-chat .avatar-chat { border-color: #4a2d46; }
+.privado #mensajes { background: radial-gradient(ellipse at top right, #573549, #352339 65%, #2d1d34); }
+.privado #pie-chat { background: #3c263b; border-top-color: #79516a; }
 #mensajes { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 12px;
   background: radial-gradient(ellipse at top right, #39264d 0%, #241b3d 63%, #211835 100%);
   display: flex; flex-direction: column; gap: 5px; scrollbar-width: thin; scrollbar-color: #7f6aa7 transparent; }
@@ -42,9 +48,10 @@
 .msj b { display: block; color: #96e4d3; font-size: 13px; line-height: 1.1; font-weight: 700; margin-bottom: 3px; }
 .taylor .msj { background: #443448; } .taylor .msj b { color: #ffdb93; }
 .olivia .msj { background: #453264; } .olivia .msj b { color: #e2c5ff; }
-.fila-msj.ustedes { justify-content: flex-end; padding-left: 24px; padding-right: 6px; }
-.ustedes .msj { color: #392812; background: #f3d594; border-radius: 14px 4px 7px 14px; font-weight: 500; }
-.ustedes .msj::after { content: ''; position: absolute; top: 0; left: 100%; width: 6px; height: 9px;
+.fila-msj.propio { justify-content: flex-end; padding-left: 24px; padding-right: 6px; }
+.propio .msj { color: #392812; background: #f3d594; border-radius: 14px 4px 7px 14px; font-weight: 500; }
+.privado .taylor.propio .msj { background: var(--oro); }
+.propio .msj::after { content: ''; position: absolute; top: 0; left: 100%; width: 6px; height: 9px;
   background: inherit; clip-path: polygon(0 0, 100% 0, 0 100%); }
 .visto-chat { padding-left: 7px; color: #64578b; font-size: 11px; letter-spacing: -2px; white-space: nowrap; }
 .puntitos { display: inline-flex; align-items: center; gap: 4px; min-height: 16px; color: #d9cbe8; }

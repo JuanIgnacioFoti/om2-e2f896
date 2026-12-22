@@ -47,7 +47,7 @@ export function componer({ id, titulo, de, bpm, compas = 4, intro = 2, anacrusa 
     p += anacrusa;
     for (const x of coreo) {
       const [nombre, tiempos] = Array.isArray(x) ? x : [x, cada];
-      pasos.push({ t: (p + tiempos / 2) * S, pose: pose(nombre), parte });
+      pasos.push({ t: (p + tiempos / 2) * S, pose: pose(nombre), parte, fuerte });
       p += tiempos;
     }
     if (fuerte) fuertes.push([inicioParte + anacrusa, t + anacrusa]);

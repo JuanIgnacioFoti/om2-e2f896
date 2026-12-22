@@ -1,4 +1,4 @@
-// Mueve un personaje: brazos por ángulos, micrófono, rebote, gestos de la cara y la peluca.
+// Mueve un personaje: brazos por ángulos, pasos con apoyo, micrófono, cara y peluca.
 import * as THREE from 'three';
 import { QUIETO } from './baile.js';
 
@@ -59,7 +59,10 @@ export class Muneco {
     const q0 = this.raiz.getWorldQuaternion(new THREE.Quaternion()).invert();
     this.reposo = {};
     for (const [n, b] of Object.entries(this.h)) {
-      this.reposo[n] = { mundo: q0.clone().multiply(b.getWorldQuaternion(new THREE.Quaternion())), pos: b.position.clone() };
+      this.reposo[n] = {
+        mundo: q0.clone().multiply(b.getWorldQuaternion(new THREE.Quaternion())),
+        pos: this.raiz.worldToLocal(b.getWorldPosition(V(0, 0, 0))),
+      };
     }
     this.brazos = {};                              // dirección actual, con inercia
     for (const l of ['l', 'r']) {
@@ -86,6 +89,20 @@ export class Muneco {
     this.sorpresa = 0;
     this.qRaiz = new THREE.Quaternion();
     this.qPadre = new THREE.Quaternion();
+    this.enRaiz = new THREE.Matrix4();
+    this.piernas = ['r', 'l'].map((l, i) => {
+      const muslo = `thigh_${l}`, tibia = `shin_${l}`, bota = `foot_${l}`, signo = i ? 1 : -1;
+      const cadera = this.reposo[muslo].pos, rodilla = this.reposo[tibia].pos, pie = this.reposo[bota].pos;
+      const a = rodilla.clone().sub(cadera), b = pie.clone().sub(rodilla);
+      const largoA = a.length(), largoB = b.length(), x = pie.x + signo * .016;
+      return { muslo, tibia, bota, signo, x, apoyo: x, pie, largoA, largoB, a: a.normalize(), b: b.normalize(),
+        meta: pie.clone(), rodilla: rodilla.clone(), punta: new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), signo * .13) };
+    });
+    this.paso = null;
+    this.punto = V(0, 0, 0);
+    this.eje = V(0, 0, 0);
+    this.polo = V(0, 0, 0);
+    this.giroPierna = new THREE.Quaternion();
     this.metaAjuste = { a: V(0, 0, 0), b: V(0, 0, 0), f: V(0, 0, 0) };
     this.vectorAjuste = V(0, 0, 0);
     this.#alcanzar(this.metaAjuste, V(.12, .865, 0), V(.285, 1.22, .13), V(1, -.55, .15), V(0, 0, 1));
@@ -118,13 +135,18 @@ export class Muneco {
   /** Ángulos en grados vistos de frente (0 = derecha de la pantalla, 90 = arriba). lado: 'izq' o 'der' de la pantalla. */
   brazo(lado, [g1, g2]) {
     this.enReposo = false;
+    this.manosRodillas = false;
     const m = this.brazos[lado === 'izq' ? 'r' : 'l'].meta, r = Math.PI / 180;
     m.a.set(Math.cos(g1 * r), Math.sin(g1 * r), .12);
     m.b.set(Math.cos(g2 * r), Math.sin(g2 * r), .22);
     m.f.copy(ADELANTE);
   }
 
-  pose(p) { this.brazo('izq', p.izq ?? [245, 275]); this.brazo('der', p.der ?? [295, 265]); }     // null = brazo libre, al costado
+  pose(p) {
+    this.brazo('izq', p.izq ?? [245, 275]);
+    this.brazo('der', p.der ?? [295, 265]);
+    this.manosRodillas = p.cuerpo === 'agacharse' && p.izq && p.der;
+  }
   descansar() {
     this.brazo('izq', [245, 275]);
     this.brazo('der', [295, 265]);
@@ -133,6 +155,7 @@ export class Muneco {
 
   /** Lleva el micrófono a la boca con la mano derecha del personaje. */
   cantar() {
+    this.manosRodillas = false;
     this.#alcanzar(this.brazos.r.meta, V(-.12, .865, 0), V(-.075, .965, .345), V(-.6, -1, 0), V(.25, .9, -.25));
   }
 
@@ -168,9 +191,46 @@ export class Muneco {
     b.quaternion.copy(this.qPadre.invert().multiply(this.qRaiz).multiply(quat).multiply(this.reposo[nombre].mundo));
   }
 
+  #pasar(dt, lado) {
+    const [izq, der] = this.piernas, centro = (izq.apoyo + der.apoyo) * .5;
+    if (!this.paso) {
+      const orden = lado >= centro ? [der, izq] : [izq, der];
+      for (const p of orden) {
+        const otro = p === izq ? der : izq;
+        const hasta = otro.apoyo + p.signo * Math.max(.16, p.signo * (p.x + lado - otro.apoyo));
+        if (Math.abs(hasta - p.apoyo) < .052) continue;
+        this.paso = { p, desde: p.apoyo, hasta, avance: 0 };
+        break;
+      }
+    }
+    for (const p of this.piernas) p.meta.set(p.apoyo, p.pie.y, p.pie.z);
+    const paso = this.paso;
+    if (!paso) return;
+    const u = paso.avance = Math.min(1, paso.avance + dt / .24);
+    const arco = Math.sin(u * Math.PI), viaje = u * u * (3 - 2 * u);
+    paso.p.meta.set(THREE.MathUtils.lerp(paso.desde, paso.hasta, viaje), paso.p.pie.y + .074 * arco, paso.p.pie.z + .032 * arco);
+    if (u === 1) {
+      paso.p.apoyo = paso.hasta;
+      this.paso = null;
+    }
+  }
+
+  #doblarPierna(p) {
+    const cadera = this.h[p.muslo].getWorldPosition(this.punto).applyMatrix4(this.enRaiz);
+    const eje = this.eje.copy(p.meta).sub(cadera), largo = limitar(eje.length(), .01, p.largoA + p.largoB - .0001);
+    eje.normalize();
+    const x = (p.largoA ** 2 - p.largoB ** 2 + largo ** 2) / (2 * largo);
+    const polo = this.polo.set(p.signo * .24, 0, 1).addScaledVector(eje, -this.polo.dot(eje)).normalize();
+    p.rodilla.copy(cadera).addScaledVector(eje, x).addScaledVector(polo, Math.sqrt(Math.max(0, p.largoA ** 2 - x * x)));
+    this.#orientar(p.muslo, this.giroPierna.setFromUnitVectors(p.a, polo.copy(p.rodilla).sub(cadera).normalize()));
+    this.#orientar(p.tibia, this.giroPierna.setFromUnitVectors(p.b, polo.copy(p.meta).sub(p.rodilla).normalize()));
+    this.#orientar(p.bota, p.punta);
+  }
+
   /** dt en segundos, pulso = tiempos de la canción (con decimales). */
   mover(dt, pulso) {
     this.raiz.getWorldQuaternion(this.qRaiz);
+    this.enRaiz.copy(this.raiz.matrixWorld).invert();
     const hacia = this.raiz.position.x > 0 ? -1 : 1;
     this.#reaccion(dt);
     const acomoda = this.pelucaPuesta && this.ajustePelo > 0 ? Math.sin(Math.PI * this.ajustePelo) : 0;
@@ -180,33 +240,50 @@ export class Muneco {
       Math.max(0, Math.sin(turno * Math.PI / 4)) ** 8 * (1 - acomoda);
     const ojeada = Math.max(0, Math.cos(turno * Math.PI / 4)) ** 7 * .46;
     const e = this.energia, c = this.cuerpo;
-    for (const k in c) c[k] += (this.cuerpoMeta[k] - c[k]) * (1 - Math.exp(-dt * 10));
+    const suaviza = 1 - Math.exp(-dt * 10);
+    for (const k in c) c[k] += (this.cuerpoMeta[k] - c[k]) * suaviza;
     const salto = Math.abs(Math.sin(pulso * Math.PI)), lado = Math.sin(pulso * Math.PI / 2);
     const E = (n, x, y, z) => {
       const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z));
       this.#orientar(n, q);
       return q;
     };
-    // Rodillas: el cuerpo baja y las piernas se doblan lo justo para que los pies no se muevan.
-    const agacha = limitar(-c.alto, 0, .5);
-    const dobla = (.10 + .26 * (1 - salto)) * e * (1 - .45 * festejo) + agacha * 1.6;
-    const baja = .40 * (1 - Math.cos(dobla));
-    const ladea = lado * .022 * e + c.lado, inc = c.inclina;
-    this.h.pelvis.position.copy(this.h.pelvis.parent.worldToLocal(this.raiz.localToWorld(V(ladea, .47 - baja + limitar(c.alto, 0, .35), 0))));
-    E('pelvis', 0, lado * .10 * e, -lado * .07 * e + inc * .3);
-    E('spine', .03 + agacha * .3, lado * .05 * e, lado * .03 * e + inc * .7);
-    E('chest', -.02 - .045 * festejo + .055 * panico, -lado * .07 * e, lado * .06 * e + inc);
-    E('neck', 0, 0, lado * .03 * e + inc * .9);
+    this.#pasar(dt, limitar(c.lado, -.17, .17));
+    const [izq, der] = this.piernas, centro = (izq.meta.x + der.meta.x) * .5;
+    const subeI = limitar((c.rodillaI - c.rodillaD - .09) / .91, 0, 1);
+    const subeD = limitar((c.rodillaD - c.rodillaI - .09) / .91, 0, 1);
+    const agacha = limitar(-c.alto, 0, .22), cadera = c.cadera, inc = c.inclina;
+    const brinco = limitar((c.alto - .07) * .7, 0, .12);
+    const ladea = centro + limitar(c.lado - centro, -.074, .074) + .072 * cadera + .034 * (subeI - subeD) + lado * .012 * e;
+    const atraso = -.28 * agacha;
+    let alto = .47 - .61 * agacha - .019 * (1 - salto) * e + brinco;
+    for (const [i, p] of this.piernas.entries()) {
+      const sube = i ? subeD : subeI;
+      p.meta.x += p.signo * .018 * sube;
+      p.meta.y += .148 * sube + brinco;
+      p.meta.z += .115 * sube;
+      const dx = p.meta.x - ladea - this.reposo[p.muslo].pos.x, dz = p.meta.z - atraso;
+      const alcance = Math.sqrt(Math.max(0, (p.largoA + p.largoB - .007) ** 2 - dx ** 2 - dz ** 2));
+      alto = Math.min(alto, p.meta.y + alcance + .01);
+    }
+    this.h.pelvis.position.copy(this.h.pelvis.parent.worldToLocal(this.punto.set(ladea, alto, atraso).applyMatrix4(this.raiz.matrixWorld)));
+    E('pelvis', -.3 * agacha, lado * .07 * e, -lado * .05 * e - .11 * cadera + inc * .25);
+    E('spine', .03 + agacha * 1.9, lado * .05 * e, lado * .03 * e + inc * .65 + .22 * cadera);
+    E('chest', -.02 + agacha * 2.45 - .045 * festejo + .055 * panico, -lado * .07 * e, lado * .06 * e + inc + .24 * cadera);
+    E('neck', agacha * .8, 0, lado * .03 * e + inc * .9 + .17 * cadera);
     const ladeo = lado * .09 * e + inc * .8;
     const cabeza = E('head', .05 * (1 - salto) * e - .12 * festejo - .13 * panico - .15 * this.sorpresa,
       -lado * .10 * e + hacia * ojeada * (1 - .7 * panico) - .18 * acomoda,
       ladeo - .27 * acomoda + .07 * panico * Math.sin(pulso * Math.PI * 1.7));
     const k = 1 - Math.exp(-dt * this.rapidez);
-    for (const l of ['l', 'r']) {
-      const s = l === 'l' ? 1 : -1, abre = s * .07 - ladea * 2.4, reposo = V(s, 0, 0), b = this.brazos[l];
-      E(`thigh_${l}`, -dobla, 0, abre);
-      E(`shin_${l}`, dobla, 0, abre * .5);
-      E(`foot_${l}`, 0, s * .22, 0);
+    for (const [i, l] of ['r', 'l'].entries()) {
+      const p = this.piernas[i], reposo = V(p.signo, 0, 0), b = this.brazos[l];
+      this.#doblarPierna(p);
+      if (this.manosRodillas && agacha > .055) {
+        const hombro = this.h[`upperarm_${l}`].getWorldPosition(this.punto).applyMatrix4(this.enRaiz);
+        const mano = this.eje.copy(p.rodilla).add(this.polo.set(0, .025, .075));
+        this.#alcanzar(b.meta, hombro, mano, V(p.signo, .15, -.25), ADELANTE);
+      }
       for (const x of ['a', 'b', 'f']) {
         const meta = l === 'l' && this.enReposo && acomoda > 0
           ? this.vectorAjuste.copy(b.meta[x]).lerp(this.metaAjuste[x], acomoda)

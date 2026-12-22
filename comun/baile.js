@@ -52,6 +52,18 @@ export const POSES_CUERPO = [
   { nombre: 'Agacharse', izq: null, der: null, cuerpo: 'agacharse' },
 ];
 
+export const POSES_COMBINADAS = [
+  { nombre: 'Cadera y mano arriba', izq: null, der: [65, 80], cuerpo: 'caderaI' },
+  { nombre: 'Cadera y la otra mano arriba', izq: [115, 100], der: null, cuerpo: 'caderaD' },
+  { nombre: 'Cadera y mano en la cintura', izq: [215, 325], der: null, cuerpo: 'caderaI' },
+  { nombre: 'Cadera y la otra mano en la cintura', izq: null, der: [325, 215], cuerpo: 'caderaD' },
+  { nombre: 'Paso y señalá', izq: [180, 180], der: null, cuerpo: 'pasoI' },
+  { nombre: 'Paso y señalá al otro lado', izq: null, der: [0, 0], cuerpo: 'pasoD' },
+  { nombre: 'Rodilla y festejá', izq: null, der: [55, 70], cuerpo: 'rodillaI' },
+  { nombre: 'La otra rodilla y festejá', izq: [125, 110], der: null, cuerpo: 'rodillaD' },
+  { nombre: 'Manos en las rodillas', izq: [260, 285], der: [280, 255], cuerpo: 'agacharse' },
+];
+
 const VISIBLE = 0.5;
 
 /** Ángulo de a hacia b en espejo. puntos: 0..1 sin espejar; ancho/alto corrigen la proporción. */
@@ -72,7 +84,8 @@ function puntosAngulo(error) {
   return Math.max(0, Math.min(1, (65 - error) / (65 - 18)));
 }
 
-export const pose = (nombre) => POSES.find((p) => p.nombre === nombre);
+export const pose = (nombre) => POSES.find((p) => p.nombre === nombre)
+  ?? POSES_CUERPO.find((p) => p.nombre === nombre) ?? POSES_COMBINADAS.find((p) => p.nombre === nombre);
 
 /** Ángulos de los dos brazos en pantalla, para que el muñeco copie. Un brazo que no se ve devuelve null. */
 export function brazos(puntos, ancho, alto) {
@@ -155,8 +168,11 @@ export function puntosPose(puntos, pose, ancho, alto, ref = null) {
     }
     partes.push(suma / 2);
   }
-  const x = pose.cuerpo ? puntosCuerpo(puntos, pose.cuerpo, ancho, alto, ref) : null;
-  if (x !== null) partes.push(.4 + .6 * x);
+  if (pose.cuerpo) {
+    const x = puntosCuerpo(puntos, pose.cuerpo, ancho, alto, ref);
+    if (x === null) return null;
+    partes.push(.4 + .6 * x);
+  }
   return partes.length ? partes.reduce((a, b) => a + b, 0) / partes.length : null;
 }
 

@@ -51,21 +51,22 @@ function vozGrabada(ctx, de, duracion) {
 
 /**
  * Muestra los mensajes de a uno y termina cuando tocan el botón del final.
- * mensajes: ver guion.js. { titulo, boton, foto (canvas o null), rapido, alLlegar(quien), alElegir() }
+ * Los mensajes vienen de guion.js. En un chat privado, entre empieza por quien tiene el celu.
  */
-export function chatear(mensajes, { titulo, boton = 'Seguir', foto = null, rapido = false, alLlegar = () => {}, alElegir = () => {} }) {
+export function chatear(mensajes, { titulo, boton = 'Seguir', foto = null, rapido = false, entre, alLlegar = () => {}, alElegir = () => {} }) {
   const lista = $('mensajes'), pie = $('pie-chat'), chat = $('chat');
+  const privado = Boolean(entre?.length), propioDe = privado ? entre[0] : 'ustedes';
+  chat.classList.toggle('privado', privado);
   lista.replaceChildren();
   lista.setAttribute('role', 'log');
-  lista.setAttribute('aria-label', 'Mensajes del grupo');
+  lista.setAttribute('aria-label', privado ? 'Mensajes del chat privado' : 'Mensajes del grupo');
   pie.replaceChildren();
   $('titulo-chat').textContent = titulo;
-  const cabecera = chat.querySelector('header');
-  if (!cabecera.querySelector('.grupo-chat')) {
-    const grupo = crear('span', 'grupo-chat');
-    grupo.append(...Object.keys(NOMBRES).map(retrato));
-    cabecera.prepend(grupo);
-  }
+  const cabecera = chat.querySelector('header'), detalle = cabecera.querySelector('small');
+  detalle.textContent = privado ? 'Chat privado' : [...Object.values(NOMBRES), 'ustedes'].join(', ');
+  const grupo = cabecera.querySelector('.grupo-chat') ?? crear('span', 'grupo-chat');
+  grupo.replaceChildren(...(privado ? entre : Object.keys(NOMBRES)).map(retrato));
+  if (!grupo.parentNode) cabecera.prepend(grupo);
   let apuro = false, despertar = null, cortar = false, ultimo = null;
   let contexto, audioActual, cambioAudio = 0;
 
@@ -89,8 +90,8 @@ export function chatear(mensajes, { titulo, boton = 'Seguir', foto = null, rapid
   chat.addEventListener('click', tocar);
 
   function globito(de, contenido, clase = '') {
-    const propio = de === 'ustedes', inicia = ultimo !== de && !propio;
-    const fila = crear('div', `fila-msj ${de}${inicia ? ' inicia' : ''}`);
+    const propio = de === propioDe, inicia = ultimo !== de && !propio;
+    const fila = crear('div', `fila-msj ${de}${inicia ? ' inicia' : ''}${propio ? ' propio' : ''}`);
     const d = crear('div', `msj ${clase}`);
     if (inicia) {
       fila.append(retrato(de));
@@ -169,7 +170,7 @@ export function chatear(mensajes, { titulo, boton = 'Seguir', foto = null, rapid
   async function uno([tipo, ...x]) {
     if (tipo === 'sistema') {
       const nuevo = /cambió el nombre del grupo a «(.+)»/.exec(x[0]);
-      if (nuevo) $('titulo-chat').textContent = nuevo[1];
+      if (nuevo && !privado) $('titulo-chat').textContent = nuevo[1];
       ultimo = null;
       agregar(crear('div', 'aviso', x[0]));
       alLlegar(tipo);
