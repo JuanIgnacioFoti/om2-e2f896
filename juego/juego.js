@@ -4,7 +4,7 @@ import { Microfono } from '../comun/microfono.js';
 import { Musica } from '../comun/musica.js';
 import { armarCoreo } from '../comun/coreo.js';
 import { PuntajeCanto, PuntajeBaile, estrellas } from '../comun/puntaje.js';
-import { P, POSES, POSES_CUERPO, POSES_COMBINADAS, pose, puntosPose, seguirReferencia, medirCuerpo, gestoDe, brazos, palabra } from '../comun/baile.js';
+import { P, POSES, POSES_CUERPO, POSES_COMBINADAS, pose, puntosPose, seguirReferencia, medirCuerpo, vePies, gestoDe, brazos, palabra } from '../comun/baile.js';
 import { CamaraSimulada, vozSimulada } from './simulador.js';
 import { Hud, COLOR } from './hud.js';
 import { TEMAS } from './temas/todos.js';
@@ -451,7 +451,8 @@ async function ubicarse(baila) {
           : plural ? 'Aléjense hasta verse los dos en la pantalla' : 'Alejate hasta verte en la pantalla');
       } else {
         firme = vistos.every(brazosArriba) ? firme + .1 : 0;
-        cartel(plural ? '¡Los veo! Levanten los brazos' : '¡Te veo! Levantá los brazos');
+        const pies = vistos.every(vePies) ? '' : plural ? '\n(un poco más lejos, así se ven los pies)' : '\n(un poco más lejos, así se te ven los pies)';
+        cartel((plural ? '¡Los veo! Levanten los brazos' : '¡Te veo! Levantá los brazos') + pies);
       }
     }
     $('mundo').removeEventListener('pointerdown', tocar);
@@ -503,12 +504,13 @@ function empezarShow() {
     cam.guia = (i) => {
       const suyos = show?.baile[gente[i]]?.pasos, t = musica.t;
       const k = suyos ? suyos.findIndex((p, j) => p.t + aguante(suyos, j) > t) : -1;
-      return k >= 0 && suyos[k].t < t + 1.2 ? { pose: suyos[k].pose, k } : { pose: { izq: null, der: null }, k: 0 };
+      return k >= 0 && suyos[k].t < t + 1.2 ? { pose: suyos[k].pose, k, falta: suyos[k].t - t } : { pose: { izq: null, der: null }, k: 0 };
     };
   }
   $('disfraz').querySelector('span').textContent = plan.sinDisfraz ? 'Público' : 'Disfraz';
   sinDisfraz(plan.sinDisfraz);
   esc.ponerDecorado(plan.decorado);
+  esc.agachadoMeta = plan.modo === 'canto' ? 0 : .42;      // si se baila, que el público no tape las piernas
   etapa = 'show';
   hud.traza = [];
   hud.clave = pintado = null;
@@ -547,21 +549,22 @@ function postura(c, i) {
   const h = m(P.hombroI, P.hombroD), k = m(P.caderaI, P.caderaD), torso = Math.hypot((h.x - k.x) * cam.ancho, (h.y - k.y) * cam.alto) / cam.alto || .2;
   const b = bases[i] ??= { x: k.x, y: h.y, torso };
   b.x += (k.x - b.x) * .02; b.y += (h.y - b.y) * .012; b.torso += (torso - b.torso) * .02;
-  const q = medirCuerpo(c, cam.ancho, cam.alto, refs[i]) ?? {}, rodilla = (x) => limitar(((x ?? 0) - .06) / .4, 0, 1);
+  const q = medirCuerpo(c, cam.ancho, cam.alto, refs[i]) ?? {}, rodilla = (x) => limitar(((x ?? 0) - .06) / .4, 0, 1), salto = q.salto ?? 0;
   return {
     cadera: limitar((q.cadera ?? 0) / .22, -1, 1), rodillaI: rodilla(q.rodillaI), rodillaD: rodilla(q.rodillaD),
     lado: limitar((k.x - b.x) * cam.ancho / cam.alto / b.torso * .22, -.16, .16),
     inclina: limitar(-Math.atan2((h.x - k.x) * cam.ancho, (k.y - h.y) * cam.alto) * .55, -.4, .4),
-    alto: limitar((b.y - h.y) / b.torso * .30, -.22, .25),
+    alto: salto > .06 ? Math.min(.25, .07 + salto * .8) : limitar((b.y - h.y) / b.torso * .30, -.22, .25),
+    patadaI: limitar(((q.patadaI ?? 0) - .1) / .5, 0, 1), patadaD: limitar(((q.patadaD ?? 0) - .1) / .5, 0, 1), abrir: limitar(((q.abre ?? 0) - .5) / .6, 0, 1),
   };
 }
 
 /** Cuánto se queda en una pose antes de salir para la que sigue: con los pasos rápidos, menos. */
 const aguante = (pasos, i) => Math.min(.45, ((pasos[i + 1]?.t ?? 1e9) - pasos[i].t) * .4);
 
-function poseActual(pasos, t) {
+function pasoActual(pasos, t) {
   const p = pasos.find((x, i) => x.t + aguante(pasos, i) > t);
-  return p && p.t < t + 1.2 ? p.pose : null;
+  return p && p.t < t + 1.2 ? p : null;
 }
 
 function moverMunecos(t, cantante, voz) {
@@ -575,9 +578,9 @@ function moverMunecos(t, cantante, voz) {
       Object.assign(m.cuerpoMeta, postura(cuerpo, i));
       m.energia = .45; m.rapidez = 18;
     } else {
-      const p = poseActual(show.c.pasos, t);
-      if (p) m.pose(p); else m.descansar();
-      Object.assign(m.cuerpoMeta, gestoDe(p?.cuerpo));
+      const p = pasoActual(show.c.pasos, t);
+      if (p) m.pose(p.pose); else m.descansar();
+      Object.assign(m.cuerpoMeta, gestoDe(p?.pose.cuerpo, p ? p.t - t : 0));
       m.energia = 1; m.rapidez = 11;
     }
     if (canta(cantante, g)) { m.cantar(); m.voz(voz); } else m.sonreir();
@@ -705,6 +708,7 @@ function terminar() {
   todos[k] = [...antes, { puntos: total, fecha: new Date().toLocaleDateString('es-UY', { day: 'numeric', month: 'short' }) }].sort((a, b) => b.puntos - a.puntos).slice(0, 5);
   guardar('records', todos);
   musica.parar(.8);
+  esc.agachadoMeta = 0;
   hud.limpiar();
   $('globos').replaceChildren();
   cartel('');

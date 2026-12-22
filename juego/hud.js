@@ -38,7 +38,7 @@ function rodilla([hx, hy], [fx, fy], lado) {
  * los pies, para dónde se doblan las rodillas (o dónde está la que sube), la flecha que muestra el movimiento y el pie que se apoya.
  */
 export function esqueleto(cuerpo) {
-  const e = { cad: [0, 0], hom: [0, -.3], tuerce: 0, pies: [[-.085, .42], [.085, .42]], doblan: [-1, 1], alzada: null, flecha: null, apoya: null };
+  const e = { cad: [0, 0], hom: [0, -.3], tuerce: 0, pies: [[-.085, .42], [.085, .42]], doblan: [-1, 1], alzada: null, flecha: null, otra: null, apoya: null };
   const s = cuerpo?.endsWith('I') ? -1 : 1;
   if (cuerpo === 'caderaI' || cuerpo === 'caderaD') {
     // La cadera sale para un lado y sube de ese lado; los hombros se quedan y se inclinan al revés.
@@ -61,6 +61,24 @@ export function esqueleto(cuerpo) {
     // Todo más abajo, con las rodillas abiertas.
     Object.assign(e, { cad: [0, .15], hom: [0, -.13], pies: [[-.13, .42], [.13, .42]] });
     e.flecha = [[0, -.49], [0, -.335]];
+  } else if (cuerpo === 'patadaI' || cuerpo === 'patadaD') {
+    // Parada en una pierna, la otra estirada al costado, y el cuerpo se inclina para compensar.
+    Object.assign(e, { cad: [-s * .04, 0], hom: [-s * .085, -.295], tuerce: -s * .012 });
+    const lado = s < 0 ? 0 : 1;
+    e.pies[1 - lado] = [-s * .1, .42];
+    e.pies[lado] = [s * .38, .21];
+    e.apoya = e.pies[1 - lado];
+    e.flecha = [[s * .14, .46], [s * .4, .36]];
+  } else if (cuerpo === 'abrir') {
+    // Los dos pies bien separados.
+    Object.assign(e, { cad: [0, .055], hom: [0, -.245], pies: [[-.27, .42], [.27, .42]] });
+    e.flecha = [[.06, .52], [.38, .52]];
+    e.otra = [[-.06, .52], [-.38, .52]];
+  } else if (cuerpo === 'saltar') {
+    // En el aire, con las rodillas un poco dobladas y la sombra abajo.
+    Object.assign(e, { cad: [0, -.06], hom: [0, -.36], pies: [[-.085, .32], [.085, .32]], apoya: [0, .46] });
+    e.flecha = [[.32, .3], [.32, .02]];
+    e.otra = [[-.32, .3], [-.32, .02]];
   }
   return e;
 }
@@ -260,7 +278,7 @@ export class Hud {
       cuerpo.push({ linea: [h, rod, pie, [pie[0] + afuera * .045, pie[1] + .008]], ancho: conCuerpo ? .072 : .058, fuerte: conCuerpo });
     });
     const torso = [[hombros[0][0] - .012, hombros[0][1]], [hombros[1][0] + .012, hombros[1][1]], [caderas[1][0] + .014, caderas[1][1]], [caderas[0][0] - .014, caderas[0][1]]];
-    cuerpo.push({ torso, fuerte: pose.cuerpo === 'caderaI' || pose.cuerpo === 'caderaD' || pose.cuerpo === 'agacharse' }, { punto: cabeza, radio: .068 });
+    cuerpo.push({ torso, fuerte: pose.cuerpo === 'caderaI' || pose.cuerpo === 'caderaD' || pose.cuerpo === 'agacharse' || pose.cuerpo === 'saltar' }, { punto: cabeza, radio: .068 });
 
     // Los pies quedan siempre en el mismo lugar, salvo que algo (las manos bien arriba) se salga del cuadro: ahí se baja, o se achica.
     let arriba = Infinity, abajo = -Infinity, izq = Infinity, der = -Infinity, k = 1, dy = .02;
@@ -268,7 +286,8 @@ export class Hud {
     for (const f of [...libres, ...cuerpo, ...brazos]) {
       if (f.punto) mira(f.punto, f.radio + .02); else (f.linea ?? f.torso).forEach((q) => mira(q, (f.ancho ?? .02) / 2 + .02));
     }
-    e.flecha?.forEach((q) => mira(q, .07));
+    [...e.flecha ?? [], ...e.otra ?? []].forEach((q) => mira(q, .07));
+    if (e.apoya) mira([e.apoya[0], e.apoya[1] + .03], .03);
     if (abajo - arriba > 2 * BORDE) { k = 2 * BORDE / (abajo - arriba); dy = -(arriba + abajo) / 2; } else if (arriba + dy < -BORDE) dy = -BORDE - arriba; else if (abajo + dy > BORDE) dy = BORDE - abajo;
     const sobraI = Math.max(0, -COSTADO - izq), sobraD = Math.max(0, der - COSTADO), dx = sobraI && sobraD ? 0 : sobraI - sobraD;
 
@@ -301,8 +320,8 @@ export class Hud {
     capas(libres, false);
     capas(cuerpo, true);
     capas(brazos, true);
-    if (e.flecha) {
-      const [[x0, y0], [x1, y1]] = e.flecha, d = Math.hypot(x1 - x0, y1 - y0), ux = (x1 - x0) / d, uy = (y1 - y0) / d;
+    for (const f of [e.flecha, e.otra]) if (f) {
+      const [[x0, y0], [x1, y1]] = f, d = Math.hypot(x1 - x0, y1 - y0), ux = (x1 - x0) / d, uy = (y1 - y0) / d;
       const corre = vaiven === null ? 0 : (Math.sin(vaiven * 9) * .5 + .5) * .035;
       c.globalAlpha = alfa;
       this.#flecha([x0 + ux * corre, y0 + uy * corre], [x1 + ux * corre, y1 + uy * corre], .05);

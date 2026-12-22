@@ -30,8 +30,13 @@ const PARES_CUERPO = [
     ['Paso y señalá', 'Paso y señalá al otro lado'],
   ],
 ].map((familia) => familia.map((par) => par.map(pose)));
+// Las piernas: de a pares (una y la otra, si hay tiempo para cambiar de pie) o sueltas.
 const RODILLAS = ['Rodilla y festejá', 'La otra rodilla y festejá'].map(pose);
-const AGACHE = pose('Manos en las rodillas');
+const PATADAS = ['Patada y brazo', 'La otra patada y brazo'].map(pose);
+const [AGACHE, ESTRELLA, CORAZON, SALTO] = ['Manos en las rodillas', 'Estrella', 'Corazón gigante y piernas abiertas', 'Salto con los brazos arriba'].map(pose);
+// Las mismas, con los brazos libres: para arrancar una estrofa.
+const LIBRES = new Map([[RODILLAS, ['Rodilla arriba', 'La otra rodilla'].map(pose)], [PATADAS, ['Patada al costado', 'Patada para el otro lado'].map(pose)]]);
+const CAMBIO = .7, AIRE = 5;                    // segundos para cambiar de pie; pasos entre un movimiento de piernas y otro
 
 const angulos = (p) => [...(p.izq ?? [245, 275]), ...(p.der ?? [295, 265])];
 const firma = (p) => angulos(p).join(',');
@@ -123,7 +128,11 @@ export function armarCoreo({ id, grupo, pasos }) {
   const estrofas = frases.slice(1).map((f, i) => [f, casillas(ritmos[(primero + i) % ritmos.length])]);
 
   let figuras, tiempos, posicion = Infinity, estrofa = 0, veniaFuerte;
-  let pareja = null, ultimoAgache = -7, ultimaRodilla = 0;
+  // El estribillo tiene siempre las mismas piernas; las estrofas van rotando.
+  const abierta = grupo === 'amor' ? CORAZON : ESTRELLA, delEstribillo = azar() < .5 && grupo !== 'saltar' ? [PATADAS[lado], PATADAS[otro]] : [abierta, SALTO];
+  const pares = azar() < .5 ? [RODILLAS, PATADAS] : [PATADAS, RODILLAS], sueltas = [AGACHE, abierta, SALTO];
+  const otroPar = (libres) => { const cual = pares[cualPar++ % 2], par = libres ? LIBRES.get(cual) : cual; return [par[lado], par[otro]]; };
+  let pareja = null, ultimaPierna = -AIRE, vaPar = azar() < .5, cualPar = 0, cualSuelta = Math.floor(azar() * 3), conPiernas = azar() < .5;
   const salida = [];
   for (const [i, { t, fuerte }] of marcas.entries()) {
     // Si cambia la fuerza en medio de un par, terminá el movimiento del otro lado.
@@ -131,24 +140,26 @@ export function armarCoreo({ id, grupo, pasos }) {
       [figuras, tiempos] = fuerte ? estribillo : estrofas[estrofa++ % estrofas.length];
       posicion = 0;
       veniaFuerte = fuerte;
+      if (!fuerte) conPiernas = !conPiernas;
     }
     const k = tiempos[posicion++];
     if (k === null) continue;
     let figura = pareja ?? figuras[k];
     if (pareja) pareja = null;
-    else if (k === 0) pareja = figuras[1];
-    else if (k === 2 && !triste && !fuerte) {
-      const paso = salida.length;
+    else if (k === 0 && posicion === 1 && conPiernas && !triste && !fuerte) {        // una estrofa sí y una no arrancan con las piernas
+      [figura, pareja] = otroPar(true);
+      ultimaPierna = salida.length + 1;
+    } else if (k === 0) pareja = figuras[1];
+    else if (k === 2 && !triste && fuerte) {
+      // La primera vez de cada frase, con las piernas; si se repite al doble, con los brazos.
+      if (tiempos.indexOf(2) === posicion - 1) [figura, pareja] = delEstribillo;
+    } else if (k === 2 && !triste && salida.length - ultimaPierna >= AIRE) {
       const respuesta = marcas[i + tiempos.indexOf(3, posicion) - posicion + 1];
-      // La rodilla lleva su espejo; reservá espacio entre pares para descansar.
-      if (paso - ultimaRodilla >= 18 && respuesta?.t - t >= .7) {
-        figura = RODILLAS[lado];
-        pareja = RODILLAS[otro];
-        ultimaRodilla = paso;
-      } else if (paso - ultimoAgache >= 7) {
-        figura = AGACHE;
-        ultimoAgache = paso;
-      }
+      ultimaPierna = salida.length;
+      if (vaPar && respuesta?.t - t >= CAMBIO) {
+        [figura, pareja] = otroPar(false);
+      } else figura = sueltas[cualSuelta++ % 3];
+      vaPar = !vaPar;
     }
     salida.push({ t, pose: figura, fuerte });
   }

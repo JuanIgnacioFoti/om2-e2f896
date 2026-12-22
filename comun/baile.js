@@ -50,6 +50,10 @@ export const POSES_CUERPO = [
   { nombre: 'Rodilla arriba', izq: null, der: null, cuerpo: 'rodillaI' },
   { nombre: 'La otra rodilla', izq: null, der: null, cuerpo: 'rodillaD' },
   { nombre: 'Agacharse', izq: null, der: null, cuerpo: 'agacharse' },
+  { nombre: 'Patada al costado', izq: null, der: null, cuerpo: 'patadaI' },
+  { nombre: 'Patada para el otro lado', izq: null, der: null, cuerpo: 'patadaD' },
+  { nombre: 'Piernas abiertas', izq: null, der: null, cuerpo: 'abrir' },
+  { nombre: 'Salto', izq: null, der: null, cuerpo: 'saltar' },
 ];
 
 export const POSES_COMBINADAS = [
@@ -62,6 +66,11 @@ export const POSES_COMBINADAS = [
   { nombre: 'Rodilla y festejá', izq: null, der: [55, 70], cuerpo: 'rodillaI' },
   { nombre: 'La otra rodilla y festejá', izq: [125, 110], der: null, cuerpo: 'rodillaD' },
   { nombre: 'Manos en las rodillas', izq: [260, 285], der: [280, 255], cuerpo: 'agacharse' },
+  { nombre: 'Patada y brazo', izq: null, der: [35, 40], cuerpo: 'patadaI' },
+  { nombre: 'La otra patada y brazo', izq: [145, 140], der: null, cuerpo: 'patadaD' },
+  { nombre: 'Estrella', izq: [140, 140], der: [40, 40], cuerpo: 'abrir' },
+  { nombre: 'Corazón gigante y piernas abiertas', izq: [130, 45], der: [50, 135], cuerpo: 'abrir' },
+  { nombre: 'Salto con los brazos arriba', izq: [110, 100], der: [70, 80], cuerpo: 'saltar' },
 ];
 
 const VISIBLE = 0.5;
@@ -94,15 +103,15 @@ export function brazos(puntos, ancho, alto) {
   return { izq: lado(P.hombroI, P.codoI, P.manoI), der: lado(P.hombroD, P.codoD, P.manoD) };
 }
 
-// ---------- El cuerpo: caderas, pasos, rodillas y agacharse ----------
+// ---------- El cuerpo: caderas, pasos, rodillas, agacharse, patadas, piernas abiertas y saltos ----------
 // Todo se mide en «torsos» (de los hombros a la cadera), así da igual si están cerca o lejos de la cámara.
 
 /** Dónde están los hombros y cuánto sale la cadera para un costado, en espejo y con el alto de la imagen como unidad. null si no se ven. */
 function donde(puntos, ancho, alto) {
   const [a, b, c, d] = [P.hombroI, P.hombroD, P.caderaI, P.caderaD].map((i) => puntos[i]);
   if ([a, b, c, d].some((p) => (p.visibility ?? 1) < VISIBLE)) return null;
-  const e = ancho / alto, hx = (1 - (a.x + b.x) / 2) * e, kx = (1 - (c.x + d.x) / 2) * e, y = (a.y + b.y) / 2;
-  return { x: hx, y, lado: kx - hx, torso: Math.hypot(kx - hx, (c.y + d.y) / 2 - y) || .2 };
+  const e = ancho / alto, hx = (1 - (a.x + b.x) / 2) * e, kx = (1 - (c.x + d.x) / 2) * e, y = (a.y + b.y) / 2, ky = (c.y + d.y) / 2;
+  return { x: hx, y, ky, lado: kx - hx, torso: Math.hypot(kx - hx, ky - y) || .2 };
 }
 
 const TARDA = 4;                                 // segundos que tarda la referencia en acostumbrarse
@@ -113,7 +122,7 @@ export function seguirReferencia(ref, puntos, ancho, alto, dt) {
   const d = puntos && donde(puntos, ancho, alto);
   if (!d) return ref;
   if (!ref) return { ...d, t: 0, paseo: [{ t: 0, x: d.x }] };
-  for (const k of ['y', 'lado', 'torso']) ref[k] += (d[k] - ref[k]) * (1 - Math.exp(-dt / TARDA));
+  for (const k of ['y', 'ky', 'lado', 'torso']) ref[k] += (d[k] - ref[k]) * (1 - Math.exp(-dt / TARDA));
   ref.t += dt;
   ref.paseo.push({ t: ref.t, x: d.x });
   while (ref.paseo[0].t < ref.t - PASEO) ref.paseo.shift();
@@ -122,15 +131,25 @@ export function seguirReferencia(ref, puntos, ancho, alto, dt) {
 
 /**
  * Cuánto se movió respecto de la referencia, en torsos: cadera (negativo = izquierda de la pantalla), agache (positivo = más abajo), pasoI y
- * pasoD (cuánto avanzó hacia ese lado) y rodillaI y rodillaD (cuánto más arriba que la otra; null si no se ven las piernas).
+ * pasoD (cuánto avanzó hacia ese lado), rodillaI y rodillaD (cuánto más arriba que la otra; null si no se ven las piernas), salto (cuánto subió la
+ * cadera: los hombros también suben al levantar los brazos) y, si se ven los pies (si no, null), patadaI y patadaD (cuánto salió ese pie, con el
+ * otro en su lugar) y abre (cuánto se separaron los dos, parejos).
  */
 export function medirCuerpo(puntos, ancho, alto, ref) {
   const d = ref && donde(puntos, ancho, alto);
   if (!d) return null;
   const i = puntos[P.rodillaI], r = puntos[P.rodillaD], ve = [i, r].every((p) => (p.visibility ?? 1) >= VISIBLE && p.y < 1), dif = (r.y - i.y) / ref.torso;
   const xs = ref.paseo.map((p) => p.x), pasoI = (Math.max(...xs) - d.x) / ref.torso, pasoD = (d.x - Math.min(...xs)) / ref.torso;
-  return { cadera: (d.lado - ref.lado) / ref.torso, pasoI, pasoD, agache: (d.y - ref.y) / ref.torso, rodillaI: ve ? dif : null, rodillaD: ve ? -dif : null };
+  const e = ancho / alto, pieI = (1 - puntos[P.tobilloI].x) * e, pieD = (1 - puntos[P.tobilloD].x) * e, pies = vePies(puntos);
+  const separados = (pieD - pieI) / ref.torso, chueca = (2 * (d.x + d.lado) - pieI - pieD) / ref.torso;          // chueca: positivo = el pie izquierdo está más afuera
+  return {
+    cadera: (d.lado - ref.lado) / ref.torso, pasoI, pasoD, agache: (d.y - ref.y) / ref.torso, rodillaI: ve ? dif : null, rodillaD: ve ? -dif : null,
+    salto: (ref.ky - d.ky) / ref.torso, patadaI: pies ? Math.min(separados - PARADO, chueca) : null, patadaD: pies ? Math.min(separados - PARADO, -chueca) : null,
+    abre: pies ? separados - Math.abs(chueca) : null,
+  };
 }
+const PARADO = .4;                               // lo que separa los pies alguien parado, en torsos
+export const vePies = (puntos) => [P.tobilloI, P.tobilloD].every((i) => (puntos[i].visibility ?? 1) >= VISIBLE && puntos[i].y < 1);
 
 // Qué se mira en cada paso: [cuánto se movió, desde dónde empieza a sumar, dónde ya está perfecto], en torsos.
 export const HACE = {
@@ -138,6 +157,8 @@ export const HACE = {
   pasoI: [(m) => m.pasoI, .16, .40], pasoD: [(m) => m.pasoD, .16, .40],
   rodillaI: [(m) => m.rodillaI, .12, .42], rodillaD: [(m) => m.rodillaD, .12, .42],
   agacharse: [(m) => m.agache, .08, .28],
+  patadaI: [(m) => m.patadaI, .15, .5], patadaD: [(m) => m.patadaD, .15, .5],
+  abrir: [(m) => m.abre, .65, 1], saltar: [(m) => m.salto, .05, .15],
 };
 
 /** De 0 a 1: cuánto hizo el movimiento. null si no se puede saber (por ejemplo, si las rodillas quedan afuera de la imagen). */
@@ -146,11 +167,15 @@ function puntosCuerpo(puntos, cuerpo, ancho, alto, ref) {
   return x === null ? null : Math.max(0, Math.min(1, (x - desde) / (hasta - desde)));
 }
 
-/** Lo que tiene que hacer el muñeco (cuerpoMeta de muneco.js) para mostrar ese movimiento. */
-export const QUIETO = { inclina: 0, lado: 0, alto: 0, cadera: 0, rodillaI: 0, rodillaD: 0 };
-export const gestoDe = (cuerpo) => ({ ...QUIETO, ...({
+/** El salto en el tiempo: se agacha un poco, despega y cae. falta = segundos hasta el momento justo. */
+const despegue = (falta) => (Math.abs(falta) < .24 ? .42 * Math.cos(falta / .24 * Math.PI / 2) : falta > 0 && falta < .5 ? -.09 : 0);
+
+/** Lo que tiene que hacer el muñeco (cuerpoMeta de muneco.js) para mostrar ese movimiento. falta: para el salto, que no se puede sostener. */
+export const QUIETO = { inclina: 0, lado: 0, alto: 0, cadera: 0, rodillaI: 0, rodillaD: 0, patadaI: 0, patadaD: 0, abrir: 0 };
+export const gestoDe = (cuerpo, falta = 0) => ({ ...QUIETO, ...({
   caderaI: { cadera: -1 }, caderaD: { cadera: 1 }, pasoI: { lado: -.16 }, pasoD: { lado: .16 },
   rodillaI: { rodillaI: 1 }, rodillaD: { rodillaD: 1 }, agacharse: { alto: -.2 },
+  patadaI: { patadaI: 1 }, patadaD: { patadaD: 1 }, abrir: { abrir: 1 }, saltar: { alto: despegue(falta) },
 }[cuerpo]) });
 
 /**

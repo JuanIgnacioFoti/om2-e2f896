@@ -46,6 +46,7 @@ export class Escenario {
   constructor({ liviano = false } = {}) {
     this.liviano = liviano;
     this.animo = .65;            // del público: 0 = abuchea, 1 = delira
+    this.agachado = this.agachadoMeta = 0;      // cuánto baja el público, para que se vean las piernas de las que bailan
     // Para probar: ?animo=0 en la dirección deja al público fijo en ese ánimo.
     const fijo = new URLSearchParams(location.search).get('animo');
     this.animoFijo = fijo === null ? null : Number(fijo);
@@ -542,7 +543,7 @@ export class Escenario {
       const salto = aplaude ? beat * .03 * feliz : beat * (.11 + .1 * loco) * feliz * l.ganas;
       const niega = Math.sin(t * 9 + l.f) * .035 * enojo;
       const x = l.x + Math.sin(pulso * Math.PI / 2 + l.f * .15) * .04 * feliz + niega * .5;
-      const yc = -.62 + l.y + salto, arriba = yc + .3 * l.alto, yh = arriba + .1 * l.cabeza, z = l.z, ch = l.cabeza, hx = x + niega;
+      const yc = -.62 + l.y + salto - this.agachado, arriba = yc + .3 * l.alto, yh = arriba + .1 * l.cabeza, z = l.z, ch = l.cabeza, hx = x + niega;
       const ladea = enojo * Math.sin(l.f) * .25;    // cabeza de costado, como diciendo «¿qué es esto?»
       pon(P.cuerpo, d.cuerpo, x, yc, z, 0, 0, 0, l.ancho, l.alto, l.ancho * .9);
       pon(P.cabeza, d.cabeza, hx, yh, z, 0, 0, ladea, ch);
@@ -748,6 +749,7 @@ export class Escenario {
       h.material.opacity = (.04 + .11 * a * (.5 + .5 * beat)) * (l.hacesFuerza + this.tinte.fuerza * .6);
     });
     this.decorado.cuadro?.({ t, dt, pulso, animo: a, beat, aspecto: this.camara.aspect, escenario: this });
+    this.agachado += (this.agachadoMeta - this.agachado) * (1 - Math.exp(-dt * 3));
     this.#moverPublico(t, pulso, beat, a);
     this.#moverFuegos(dt, a);
     const o = this.muestra;
