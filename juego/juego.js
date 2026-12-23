@@ -795,6 +795,15 @@ $('ir-gira').onclick = () => { prender(); musica.logro(); verGira(); };
 $('ir-libre').onclick = () => { prender(); musica.logro(); menu(); };
 document.querySelectorAll('.volver').forEach((b) => { b.onclick = () => { musica.tic(); inicio(); }; });
 $('ver-fin').onclick = verFin;
+// ?borrar en el link: un botón para olvidar todo lo jugado en este aparato. Se borran estas claves y nada más: en la misma dirección vive el otro juego.
+$('de-cero').hidden = !url.has('borrar');
+$('de-cero').onclick = ({ target: b }) => {
+  if (!b.dataset.seguro) { b.dataset.seguro = 1; b.textContent = '¿Seguro? Tocá otra vez'; return; }
+  for (const k of ['gira', 'records', 'opciones', 'favoritas']) try { localStorage.removeItem(k); } catch { /* modo privado */ }
+  b.textContent = '¡Listo! Quedó de cero';
+  b.disabled = true;
+  setTimeout(() => location.replace(location.pathname + location.hash), 1200);
+};
 $('fin-libre').onclick = menu;
 $('fin-gira').onclick = verGira;
 $('alescenario').onclick = () => {
