@@ -19,6 +19,7 @@ const SEGUN_GRUPO = new Map([
   ['saltar', nombres(['Festejo', 'Manos arriba'])],
   ['tristes', nombres(['Jarra', 'Bandeja', 'Bandeja al revés', 'Alitas', 'Corazón de bolsillo', 'Remo', 'Remo al revés'])],
 ]);
+// La base de cada frase, que se repite varias veces: [con los brazos libres, con brazos…]. Va una familia distinta por frase.
 const PARES_CUERPO = [
   [
     ['Cadera', 'Cadera para el otro lado'],
@@ -29,13 +30,25 @@ const PARES_CUERPO = [
     ['Paso al costado', 'Paso para el otro lado'],
     ['Paso y señalá', 'Paso y señalá al otro lado'],
   ],
+  [
+    ['Punta al costado', 'Punta para el otro lado'],
+    ['Punta y manos en la cintura', 'La otra punta y manos en la cintura'],
+    ['Punta y brazo', 'La otra punta y brazo'],
+  ],
+  [
+    ['Marcha', 'Marcha con la otra'],
+    ['Marcha y brazo', 'Marcha y el otro brazo'],
+  ],
 ].map((familia) => familia.map((par) => par.map(pose)));
+const [CADERA, PASO, PUNTA, MARCHA] = PARES_CUERPO;
 // Las piernas: de a pares (una y la otra, si hay tiempo para cambiar de pie) o sueltas.
 const RODILLAS = ['Rodilla y festejá', 'La otra rodilla y festejá'].map(pose);
 const PATADAS = ['Patada y brazo', 'La otra patada y brazo'].map(pose);
-const [AGACHE, ESTRELLA, CORAZON, SALTO] = ['Manos en las rodillas', 'Estrella', 'Corazón gigante y piernas abiertas', 'Salto con los brazos arriba'].map(pose);
+const CRUZADAS = ['Mano a la rodilla', 'La otra mano a la rodilla'].map(pose);
+const ESTOCADAS = ['Estocada y brazo', 'La otra estocada y brazo'].map(pose);
+const [AGACHE, ESTRELLA, CORAZON, SALTO, SENTADILLA] = ['Manos en las rodillas', 'Estrella', 'Corazón gigante y piernas abiertas', 'Salto con los brazos arriba', 'Sentadilla y manos en la cintura'].map(pose);
 // Las mismas, con los brazos libres: para arrancar una estrofa.
-const LIBRES = new Map([[RODILLAS, ['Rodilla arriba', 'La otra rodilla'].map(pose)], [PATADAS, ['Patada al costado', 'Patada para el otro lado'].map(pose)]]);
+const LIBRES = [['Rodilla arriba', 'La otra rodilla'], ['Patada al costado', 'Patada para el otro lado'], ['Estocada', 'Estocada para el otro lado']].map((par) => par.map(pose));
 const CAMBIO = .7, AIRE = 5;                    // segundos para cambiar de pie; pasos entre un movimiento de piernas y otro
 
 const angulos = (p) => [...(p.izq ?? [245, 275]), ...(p.der ?? [295, 265])];
@@ -77,6 +90,7 @@ function sortear(opciones, azar, peso) {
   return opciones.find((_, i) => (ficha -= pesos[i]) < 0) ?? opciones.at(-1);
 }
 
+const girar = (lista, azar) => { const k = Math.floor(azar() * lista.length); return [...lista.slice(k), ...lista.slice(0, k)]; };
 const mediana = (l) => [...l].sort((a, b) => a - b)[l.length >> 1];
 
 /**
@@ -99,8 +113,10 @@ export function armarCoreo({ id, grupo, pasos }) {
   const favoritas = SEGUN_GRUPO.get(grupo), triste = grupo === 'tristes', suave = triste || golpe / 2 < APURADO;
   // Cuanto más rápido van los pasos, menos giran los brazos de uno a otro.
   const amplitud = Math.max(-1, Math.min(1, (golpe / 2 - .8) / .25)) - (triste ? .30 : 0);
-  const cantidadEstrofas = azar() < .5 ? 2 : 3;
-  const primeraFamilia = Math.floor(azar() * PARES_CUERPO.length);
+  const cantidadEstrofas = azar() < .5 && triste ? 2 : 3;
+  // La cadera cansa si se repite: nunca es la base del estribillo, y como mucho lo es de una estrofa.
+  const familias = triste ? girar([CADERA, PASO, PUNTA], azar) : [...girar([PASO, PUNTA, MARCHA], azar)];
+  if (!triste) familias.splice(1 + Math.floor(azar() * 3), 0, CADERA);
   const lado = Number(azar() < .5), otro = 1 - lado;
   const soloCuerpo = 1 + Number(azar() < .5), usados = new Set();
 
@@ -111,16 +127,18 @@ export function armarCoreo({ id, grupo, pasos }) {
   };
 
   const frases = Array.from({ length: cantidadEstrofas + 1 }, (_, i) => {
-    const familia = PARES_CUERPO[(primeraFamilia + i) % PARES_CUERPO.length];
+    const familia = familias[i % familias.length];
     const par = i === soloCuerpo ? familia[0] : sortear(familia.slice(1), azar, (p) => {
       const arriba = p[0].nombre.endsWith('arriba');
-      return arriba ? (triste ? 0 : Math.exp(amplitud)) : 1;
+      return arriba && triste ? 0 : Math.exp(amplitud * (distancia(...p) - 30) / 20);
     });
     const apertura = [par[lado], par[otro]];
     const libres = PAREJAS.filter((p) => p.every((q) => !usados.has(q)));
     const cierre = sortear(libres, azar, (p) => pesoPareja(p, apertura));
     cierre.forEach((p) => usados.add(p));
-    return [...apertura, ...cierre];
+    // El estribillo es lo que más se repite: después de las piernas sigue con otra base.
+    const segunda = i || triste ? [] : sortear(familias.filter((f) => f !== CADERA && f !== familia), azar, () => 1)[0];
+    return [...apertura, ...cierre, ...(segunda.length ? [segunda[lado], segunda[otro]] : [])];
   });
   const ritmos = suave ? ESTROFAS_SUAVES : ESTROFAS, primero = Math.floor(azar() * ritmos.length);
   const casillas = (r) => r.flatMap(([k, dura]) => [k, ...Array(dura * 2 - 1).fill(null)]);
@@ -130,9 +148,9 @@ export function armarCoreo({ id, grupo, pasos }) {
   let figuras, tiempos, posicion = Infinity, estrofa = 0, veniaFuerte;
   // El estribillo tiene siempre las mismas piernas; las estrofas van rotando.
   const abierta = grupo === 'amor' ? CORAZON : ESTRELLA, delEstribillo = azar() < .5 && grupo !== 'saltar' ? [PATADAS[lado], PATADAS[otro]] : [abierta, SALTO];
-  const pares = azar() < .5 ? [RODILLAS, PATADAS] : [PATADAS, RODILLAS], sueltas = [AGACHE, abierta, SALTO];
-  const otroPar = (libres) => { const cual = pares[cualPar++ % 2], par = libres ? LIBRES.get(cual) : cual; return [par[lado], par[otro]]; };
-  let pareja = null, ultimaPierna = -AIRE, vaPar = azar() < .5, cualPar = 0, cualSuelta = Math.floor(azar() * 3), conPiernas = azar() < .5;
+  const pares = girar([RODILLAS, ESTOCADAS, PATADAS, CRUZADAS], azar), sueltas = girar([AGACHE, abierta, SENTADILLA, SALTO], azar), libres = girar(LIBRES, azar);
+  const enOrden = (par) => [par[lado], par[otro]];
+  let pareja = null, ultimaPierna = -AIRE, vaPar = azar() < .5, cualPar = 0, cualSuelta = 0, cualLibre = 0, conPiernas = azar() < .5;
   const salida = [];
   for (const [i, { t, fuerte }] of marcas.entries()) {
     // Si cambia la fuerza en medio de un par, terminá el movimiento del otro lado.
@@ -147,9 +165,10 @@ export function armarCoreo({ id, grupo, pasos }) {
     let figura = pareja ?? figuras[k];
     if (pareja) pareja = null;
     else if (k === 0 && posicion === 1 && conPiernas && !triste && !fuerte) {        // una estrofa sí y una no arrancan con las piernas
-      [figura, pareja] = otroPar(true);
+      [figura, pareja] = enOrden(libres[cualLibre++ % libres.length]);
       ultimaPierna = salida.length + 1;
-    } else if (k === 0) pareja = figuras[1];
+    } else if (k === 0 && figuras[4] && posicion - 1 > tiempos.indexOf(2)) [, , , , figura, pareja] = figuras;
+    else if (k === 0) pareja = figuras[1];
     else if (k === 2 && !triste && fuerte) {
       // La primera vez de cada frase, con las piernas; si se repite al doble, con los brazos.
       if (tiempos.indexOf(2) === posicion - 1) [figura, pareja] = delEstribillo;
@@ -157,8 +176,8 @@ export function armarCoreo({ id, grupo, pasos }) {
       const respuesta = marcas[i + tiempos.indexOf(3, posicion) - posicion + 1];
       ultimaPierna = salida.length;
       if (vaPar && respuesta?.t - t >= CAMBIO) {
-        [figura, pareja] = otroPar(false);
-      } else figura = sueltas[cualSuelta++ % 3];
+        [figura, pareja] = enOrden(pares[cualPar++ % pares.length]);
+      } else figura = sueltas[cualSuelta++ % sueltas.length];
       vaPar = !vaPar;
     }
     salida.push({ t, pose: figura, fuerte });

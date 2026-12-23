@@ -38,7 +38,7 @@ function rodilla([hx, hy], [fx, fy], lado) {
  * los pies, para dónde se doblan las rodillas (o dónde está la que sube), la flecha que muestra el movimiento y el pie que se apoya.
  */
 export function esqueleto(cuerpo) {
-  const e = { cad: [0, 0], hom: [0, -.3], tuerce: 0, pies: [[-.085, .42], [.085, .42]], doblan: [-1, 1], alzada: null, flecha: null, otra: null, apoya: null };
+  const e = { cad: [0, 0], hom: [0, -.3], tuerce: 0, pies: [[-.085, .42], [.085, .42]], doblan: [-1, 1], alzada: null, flecha: null, otra: null, apoya: null, sola: null };
   const s = cuerpo?.endsWith('I') ? -1 : 1;
   if (cuerpo === 'caderaI' || cuerpo === 'caderaD') {
     // La cadera sale para un lado y sube de ese lado; los hombros se quedan y se inclinan al revés.
@@ -79,6 +79,27 @@ export function esqueleto(cuerpo) {
     Object.assign(e, { cad: [0, -.06], hom: [0, -.36], pies: [[-.085, .32], [.085, .32]], apoya: [0, .46] });
     e.flecha = [[.32, .3], [.32, .02]];
     e.otra = [[-.32, .3], [-.32, .02]];
+  } else if (cuerpo === 'puntaI' || cuerpo === 'puntaD') {
+    // El cuerpo queda en su lugar y un solo pie toca al costado: la otra pierna va apagada.
+    Object.assign(e, { cad: [-s * .05, .05], hom: [-s * .05, -.25], pies: s < 0 ? [[-.25, .42], [.1, .42]] : [[-.1, .42], [.25, .42]], sola: s < 0 ? 0 : 1 });
+    e.flecha = [[s * .08, .53], [s * .38, .53]];
+  } else if (cuerpo === 'marchaI' || cuerpo === 'marchaD') {
+    // Como la rodilla arriba, pero más bajita.
+    Object.assign(e, { cad: [-s * .02, -.01], hom: [-s * .012, -.305], sola: s < 0 ? 0 : 1 });
+    const lado = s < 0 ? 0 : 1, cadera = [e.cad[0] + (lado ? CADERA : -CADERA), e.cad[1]], rod = [cadera[0] + s * .15, cadera[1] + .1];
+    e.pies[1 - lado] = [-s * .065, .42];
+    e.pies[lado] = [rod[0] - s * .02, rod[1] + .2];
+    e.alzada = { lado, rodilla: rod };
+    e.flecha = [[s * .36, .34], [s * .36, .12]];
+  } else if (cuerpo === 'sentadilla') {
+    // Las piernas bien abiertas y la cadera abajo, con la espalda derecha.
+    Object.assign(e, { cad: [0, .18], hom: [0, -.11], pies: [[-.25, .42], [.25, .42]] });
+    e.flecha = [[0, -.48], [0, -.325]];
+  } else if (cuerpo === 'estocadaI' || cuerpo === 'estocadaD') {
+    // Todo el peso sobre una pierna doblada y la otra estirada para el otro lado.
+    Object.assign(e, { cad: [s * .1, .13], hom: [s * .12, -.165], pies: s < 0 ? [[-.21, .42], [.265, .42]] : [[-.265, .42], [.21, .42]] });
+    e.apoya = e.pies[s < 0 ? 0 : 1];
+    e.flecha = [[-s * .02, .54], [s * .36, .54]];
   }
   return e;
 }
@@ -275,10 +296,10 @@ export class Hud {
     });
     caderas.forEach((h, k) => {
       const pie = e.pies[k], rod = e.alzada?.lado === k ? e.alzada.rodilla : rodilla(h, pie, e.doblan[k]), afuera = k ? 1 : -1;
-      cuerpo.push({ linea: [h, rod, pie, [pie[0] + afuera * .045, pie[1] + .008]], ancho: conCuerpo ? .072 : .058, fuerte: conCuerpo });
+      cuerpo.push({ linea: [h, rod, pie, [pie[0] + afuera * .045, pie[1] + .008]], ancho: conCuerpo && (e.sola ?? k) === k ? .072 : .058, fuerte: conCuerpo && (e.sola ?? k) === k });
     });
     const torso = [[hombros[0][0] - .012, hombros[0][1]], [hombros[1][0] + .012, hombros[1][1]], [caderas[1][0] + .014, caderas[1][1]], [caderas[0][0] - .014, caderas[0][1]]];
-    cuerpo.push({ torso, fuerte: pose.cuerpo === 'caderaI' || pose.cuerpo === 'caderaD' || pose.cuerpo === 'agacharse' || pose.cuerpo === 'saltar' }, { punto: cabeza, radio: .068 });
+    cuerpo.push({ torso, fuerte: pose.cuerpo === 'caderaI' || pose.cuerpo === 'caderaD' || pose.cuerpo === 'agacharse' || pose.cuerpo === 'saltar' || pose.cuerpo === 'sentadilla' }, { punto: cabeza, radio: .068 });
 
     // Los pies quedan siempre en el mismo lugar, salvo que algo (las manos bien arriba) se salga del cuadro: ahí se baja, o se achica.
     let arriba = Infinity, abajo = -Infinity, izq = Infinity, der = -Infinity, k = 1, dy = .02;

@@ -550,12 +550,14 @@ function postura(c, i) {
   const b = bases[i] ??= { x: k.x, y: h.y, torso };
   b.x += (k.x - b.x) * .02; b.y += (h.y - b.y) * .012; b.torso += (torso - b.torso) * .02;
   const q = medirCuerpo(c, cam.ancho, cam.alto, refs[i]) ?? {}, rodilla = (x) => limitar(((x ?? 0) - .06) / .4, 0, 1), salto = q.salto ?? 0;
+  const pie = (x, alza) => { const va = limitar(((x ?? 0) - .1) / .5, 0, 1), aire = limitar((alza ?? 0) / .2, 0, 1); return [va * aire, va * (1 - aire)]; };      // en el aire es patada; apoyado, punta
+  const [patadaI, puntaI] = pie(q.patadaI, q.alza), [patadaD, puntaD] = pie(q.patadaD, -(q.alza ?? 0));
   return {
     cadera: limitar((q.cadera ?? 0) / .22, -1, 1), rodillaI: rodilla(q.rodillaI), rodillaD: rodilla(q.rodillaD),
     lado: limitar((k.x - b.x) * cam.ancho / cam.alto / b.torso * .22, -.16, .16),
     inclina: limitar(-Math.atan2((h.x - k.x) * cam.ancho, (k.y - h.y) * cam.alto) * .55, -.4, .4),
     alto: salto > .06 ? Math.min(.25, .07 + salto * .8) : limitar((b.y - h.y) / b.torso * .30, -.22, .25),
-    patadaI: limitar(((q.patadaI ?? 0) - .1) / .5, 0, 1), patadaD: limitar(((q.patadaD ?? 0) - .1) / .5, 0, 1), abrir: limitar(((q.abre ?? 0) - .5) / .6, 0, 1),
+    patadaI, patadaD, puntaI, puntaD, abrir: limitar(((q.abre ?? 0) - .5) / .6, 0, 1),
   };
 }
 

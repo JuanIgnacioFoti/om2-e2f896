@@ -74,7 +74,7 @@ export class Muneco {
     this.corrida = 0;                              // peluca: 0 = en su lugar, 1 = por caerse
     this.corridaVista = 0;
     this.viento = 0;                               // 0 a 1: hamaca el pelo y la peluca
-    this.cuerpo = { ...QUIETO };                   // cadera de -1 (izquierda de la pantalla) a 1; las rodillas, las patadas y abrir, de 0 a 1
+    this.cuerpo = { ...QUIETO };                   // cadera de -1 (izquierda de la pantalla) a 1; las rodillas, las patadas, las puntas y abrir, de 0 a 1
     this.cuerpoMeta = { ...QUIETO };
     this.gestos = { parpadeo: 0, cerrada: 0, redonda: 0, triste: 0, preocupada: 0, susto: 0 };
     this.gestosMeta = { cerrada: .55, redonda: 0, triste: 0, preocupada: 0 };
@@ -255,12 +255,12 @@ export class Muneco {
     const pateaI = limitar(c.patadaI - c.patadaD, 0, 1), pateaD = limitar(c.patadaD - c.patadaI, 0, 1);
     const agacha = limitar(-c.alto, 0, .22), cadera = c.cadera, inc = c.inclina - .13 * (pateaI - pateaD);      // al patear, el cuerpo se va para el otro lado
     const brinco = limitar((c.alto - .07) * .7, 0, .12);
-    const ladea = centro + limitar(c.lado - centro, -.074, .074) + .072 * cadera + .034 * (subeI - subeD) + .06 * (pateaI - pateaD) + lado * .012 * e;
+    const ladea = centro + limitar(c.lado - centro, -.074, .074) + .072 * cadera + .034 * (subeI - subeD) + .06 * (pateaI - pateaD) + .04 * (c.puntaI - c.puntaD) + lado * .012 * e;
     const atraso = -.28 * agacha;
     let alto = .47 - .61 * agacha - .019 * (1 - salto) * e + brinco;
     for (const [i, p] of this.piernas.entries()) {
-      const sube = i ? subeD : subeI, patea = i ? pateaD : pateaI;
-      p.meta.x += p.signo * (.018 * sube + .25 * patea + .13 * c.abrir);
+      const sube = i ? subeD : subeI, patea = i ? pateaD : pateaI, punta = i ? c.puntaD : c.puntaI;
+      p.meta.x += p.signo * (.018 * sube + .25 * patea + .19 * punta + .13 * c.abrir);
       p.meta.y += .148 * sube + .15 * patea + brinco;
       p.meta.z += .115 * sube + .03 * patea;
       const dx = p.meta.x - ladea - this.reposo[p.muslo].pos.x, dz = p.meta.z - atraso;

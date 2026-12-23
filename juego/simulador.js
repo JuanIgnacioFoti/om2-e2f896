@@ -58,8 +58,8 @@ export class CamaraSimulada {
     p[P.caderaD] = { x: 1 - cx - cadera - .028, y: .62 - sube, visibility: 1 };
     p[P.rodillaI] = { x: 1 - cx + .03, y: .78 - q.rodillaI * .14 - q.patadaI * .03 - aire, visibility: 1 };
     p[P.rodillaD] = { x: 1 - cx - .03, y: .78 - q.rodillaD * .14 - q.patadaD * .03 - aire, visibility: 1 };
-    p[P.tobilloI] = { x: 1 - cx + .03 + q.patadaI * .1 + q.abrir * .05, y: .95 - q.patadaI * .08 - aire, visibility: 1 };
-    p[P.tobilloD] = { x: 1 - cx - .03 - q.patadaD * .1 - q.abrir * .05, y: .95 - q.patadaD * .08 - aire, visibility: 1 };
+    p[P.tobilloI] = { x: 1 - cx + .03 + (q.patadaI + q.puntaI) * .1 + q.abrir * .05, y: .95 - q.patadaI * .08 - aire, visibility: 1 };
+    p[P.tobilloD] = { x: 1 - cx - .03 - (q.patadaD + q.puntaD) * .1 - q.abrir * .05, y: .95 - q.patadaD * .08 - aire, visibility: 1 };
     return p;
   }
 }
