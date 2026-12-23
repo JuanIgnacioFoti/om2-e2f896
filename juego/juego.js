@@ -12,6 +12,7 @@ import { listaDeCanciones, bajarCancion, completarCancion } from './canciones.js
 import { pintarCanciones, cancionesDePrueba } from './menu-canciones.js';
 import { DECORADOS } from '../comun/decorados/todos.js';
 import { FECHAS, DEDICATORIA } from './gira/guion.js';
+import { mantenerDespierto } from './despierto.js';
 import { progreso, proxima, terminada, abierta, lugares, anotar, puntosDeFecha } from './gira/progreso.js';
 import { chatear } from './gira/chat.js';
 
@@ -402,7 +403,6 @@ async function preparar() {
     if (c.audio && enMemoria.id !== c.id) avisar('Bajando la canción…');
     if (await bajando) throw new Error('no se pudo bajar la canción. Fijate que haya internet y probá de nuevo');
     transmite = AUTO !== null || !!cam.pista;
-    navigator.wakeLock?.request('screen').catch(() => {});
     await audio.resume();
     avisar('La cámara y el micrófono se usan solo acá: no se graba ni se manda nada.');
     await ubicarse(baila);
@@ -728,7 +728,7 @@ function terminar() {
   $('fotos').replaceChildren(...s.fotos.map((f) => f.c));
   $('guardar').hidden = !s.fotos.length;
   $('top').textContent = `Mejores: ${todos[k].map((x) => x.puntos.toLocaleString('es-UY')).join(' · ')}`;
-  $('datos').textContent = `Datos: ${Math.round((cuadros - s.medida[0]) / (performance.now() - s.medida[1]) * 1000)} cuadros · detector ${plan.modo === 'canto' ? 'apagado' : `${cam.porSegundo}/s, ${Math.round(cam.demora ?? 0)} ms, ${cam.donde}${op.jugadores === 2 ? `, los dos ${Math.round(cam.vistos.todos / (cam.vistos.total || 1) * 100)} %` : ''}`} · voz mínima ${mic ? mic.volumenMin.toFixed(4) : '-'}${mic?.cancelando ? ' con cancelación' : ''}`;
+  $('datos').textContent = `Datos: ${Math.round((cuadros - s.medida[0]) / (performance.now() - s.medida[1]) * 1000)} cuadros · detector ${plan.modo === 'canto' ? 'apagado' : `${cam.porSegundo}/s, ${Math.round(cam.demora ?? 0)} ms, ${cam.donde}${op.jugadores === 2 ? `, los dos ${Math.round(cam.vistos.todos / (cam.vistos.total || 1) * 100)} %` : ''}`} · voz mínima ${mic ? mic.volumenMin.toFixed(4) : '-'}${mic?.cancelando ? ' con cancelación' : ''} · pantalla prendida: ${despierta()}`;
   esc.cartel(`${total.toLocaleString('es-UY')}`, '★'.repeat(n) || '…');
   transmite = false;
   esc.animo = plan.sinDisfraz ? 1 : n / 5;
@@ -807,6 +807,7 @@ $('bis').onclick = tocarBis;
 $('menu').onclick = () => (plan.fecha ? despuesDe(plan.fecha) : menu());
 $('guardar').onclick = guardarFotos;
 $('salir').onclick = () => { musica.parar(.3); hud.limpiar(); $('globos').replaceChildren(); cartel(''); if (plan.bis) despuesDe(plan.fecha); else if (plan.fecha) verGira(); else menu(); };
+const despierta = mantenerDespierto(() => etapa === 'show' || etapa === 'ubicarse');
 document.addEventListener('visibilitychange', () => { if (document.hidden && etapa === 'show') $('salir').click(); });
 
 // ---------- Ciclo ----------

@@ -310,7 +310,8 @@ export class Hud {
     [...e.flecha ?? [], ...e.otra ?? []].forEach((q) => mira(q, .07));
     if (e.apoya) mira([e.apoya[0], e.apoya[1] + .03], .03);
     if (abajo - arriba > 2 * BORDE) { k = 2 * BORDE / (abajo - arriba); dy = -(arriba + abajo) / 2; } else if (arriba + dy < -BORDE) dy = -BORDE - arriba; else if (abajo + dy > BORDE) dy = BORDE - abajo;
-    const sobraI = Math.max(0, -COSTADO - izq), sobraD = Math.max(0, der - COSTADO), dx = sobraI && sobraD ? 0 : sobraI - sobraD;
+    if ((der - izq) * k > 2 * COSTADO) k = 2 * COSTADO / (der - izq);          // no entra a lo ancho (los dos brazos y una pierna estirados): se achica
+    const lugar = COSTADO / k, dx = Math.max(0, -lugar - izq) - Math.max(0, der - lugar);
 
     c.save();
     c.translate(x, y); c.scale(alto * k, alto * k); c.translate(dx, dy);

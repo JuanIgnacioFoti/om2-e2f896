@@ -17,7 +17,7 @@ const nombres = (lista) => new Set(POSES.filter((p) => lista.includes(p.nombre))
 const SEGUN_GRUPO = new Map([
   ['amor', nombres(['Corazón gigante', 'Corazón de bolsillo'])],
   ['saltar', nombres(['Festejo', 'Manos arriba'])],
-  ['tristes', nombres(['Jarra', 'Bandeja', 'Bandeja al revés', 'Alitas', 'Corazón de bolsillo', 'Remo', 'Remo al revés'])],
+  ['tristes', nombres(['Jarra', 'Bandeja', 'Bandeja al revés', 'Alitas', 'Corazón de bolsillo', 'Remo', 'Remo al revés', 'Brazos al viento', 'Brazos al viento para el otro lado'])],
 ]);
 // La base de cada frase, que se repite varias veces: [con los brazos libres, con brazos…]. Va una familia distinta por frase.
 const PARES_CUERPO = [
@@ -38,15 +38,23 @@ const PARES_CUERPO = [
   [
     ['Marcha', 'Marcha con la otra'],
     ['Marcha y brazo', 'Marcha y el otro brazo'],
+    ['Marcha y manos juntas', 'La otra marcha y manos juntas'],
   ],
 ].map((familia) => familia.map((par) => par.map(pose)));
 const [CADERA, PASO, PUNTA, MARCHA] = PARES_CUERPO;
 // Las piernas: de a pares (una y la otra, si hay tiempo para cambiar de pie) o sueltas.
-const RODILLAS = ['Rodilla y festejá', 'La otra rodilla y festejá'].map(pose);
-const PATADAS = ['Patada y brazo', 'La otra patada y brazo'].map(pose);
-const CRUZADAS = ['Mano a la rodilla', 'La otra mano a la rodilla'].map(pose);
-const ESTOCADAS = ['Estocada y brazo', 'La otra estocada y brazo'].map(pose);
-const [AGACHE, ESTRELLA, CORAZON, SALTO, SENTADILLA] = ['Manos en las rodillas', 'Estrella', 'Corazón gigante y piernas abiertas', 'Salto con los brazos arriba', 'Sentadilla y manos en la cintura'].map(pose);
+const PARES_PIERNAS = [
+  ['Rodilla y festejá', 'La otra rodilla y festejá'],
+  ['Estocada y brazo', 'La otra estocada y brazo'],
+  ['Patada y brazo', 'La otra patada y brazo'],
+  ['Mano a la rodilla', 'La otra mano a la rodilla'],
+  ['Guerrera', 'Guerrera para el otro lado'],
+  ['Paso y brazos al viento', 'Paso y brazos al viento para el otro lado'],
+  ['Patada y avión', 'La otra patada y avión'],
+  ['Árbol', 'Árbol con la otra pierna'],
+].map((par) => par.map(pose));
+const [AGACHE, ESTRELLA, CORAZON, SALTO, SENTADILLA, RANA, SALTO_ESTRELLA] = ['Manos en las rodillas', 'Estrella', 'Corazón gigante y piernas abiertas', 'Salto con los brazos arriba',
+  'Sentadilla y manos en la cintura', 'Rana', 'Salto estrella'].map(pose);
 // Las mismas, con los brazos libres: para arrancar una estrofa.
 const LIBRES = [['Rodilla arriba', 'La otra rodilla'], ['Patada al costado', 'Patada para el otro lado'], ['Estocada', 'Estocada para el otro lado']].map((par) => par.map(pose));
 const CAMBIO = .7, AIRE = 5;                    // segundos para cambiar de pie; pasos entre un movimiento de piernas y otro
@@ -147,9 +155,11 @@ export function armarCoreo({ id, grupo, pasos }) {
 
   let figuras, tiempos, posicion = Infinity, estrofa = 0, veniaFuerte;
   // El estribillo tiene siempre las mismas piernas; las estrofas van rotando.
-  const abierta = grupo === 'amor' ? CORAZON : ESTRELLA, delEstribillo = azar() < .5 && grupo !== 'saltar' ? [PATADAS[lado], PATADAS[otro]] : [abierta, SALTO];
-  const pares = girar([RODILLAS, ESTOCADAS, PATADAS, CRUZADAS], azar), sueltas = girar([AGACHE, abierta, SENTADILLA, SALTO], azar), libres = girar(LIBRES, azar);
-  const enOrden = (par) => [par[lado], par[otro]];
+  const abierta = grupo === 'amor' ? CORAZON : ESTRELLA, enOrden = (par) => [par[lado], par[otro]];
+  const propias = [[abierta, SALTO], [RANA, SALTO_ESTRELLA], ...(grupo === 'saltar' ? [] : [1, 2, 4, 6].map((i) => enOrden(PARES_PIERNAS[i])))];
+  const delEstribillo = propias[Math.floor(azar() * propias.length)];
+  const quedan = (lista) => girar(lista, azar).filter((x) => !delEstribillo.includes(x) && !delEstribillo.includes(x[0]));
+  const pares = quedan(PARES_PIERNAS), sueltas = quedan([AGACHE, abierta, SENTADILLA, SALTO, RANA, SALTO_ESTRELLA]), libres = girar(LIBRES, azar);
   let pareja = null, ultimaPierna = -AIRE, vaPar = azar() < .5, cualPar = 0, cualSuelta = 0, cualLibre = 0, conPiernas = azar() < .5;
   const salida = [];
   for (const [i, { t, fuerte }] of marcas.entries()) {

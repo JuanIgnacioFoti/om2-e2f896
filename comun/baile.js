@@ -38,6 +38,13 @@ export const POSES = [
   { nombre: 'Manija al revés', izq: [175, 260], der: [45, 295] },
   { nombre: 'Corazón de bolsillo', izq: [175, 315], der: [5, 225] },
   { nombre: 'Alitas', izq: [265, 150], der: [275, 30] },
+  { nombre: 'Brazos al viento', izq: [125, 120], der: [110, 115] },
+  { nombre: 'Brazos al viento para el otro lado', izq: [70, 65], der: [55, 60] },
+  { nombre: 'Arquero', izq: [180, 180], der: [0, 180] },
+  { nombre: 'Arquero para el otro lado', izq: [180, 0], der: [0, 0] },
+  { nombre: 'Dab', izq: [150, 150], der: [40, 165] },
+  { nombre: 'Dab para el otro lado', izq: [140, 15], der: [30, 30] },
+  { nombre: 'Manos juntas', izq: [240, 35], der: [300, 145] },
 ];
 
 // Pasos con el cuerpo. izq o der en null = ese brazo queda libre: descansa, y no suma ni resta.
@@ -89,6 +96,18 @@ export const POSES_COMBINADAS = [
   { nombre: 'Sentadilla y manos en la cintura', izq: [215, 325], der: [325, 215], cuerpo: 'sentadilla' },
   { nombre: 'Estocada y brazo', izq: [215, 325], der: [35, 40], cuerpo: 'estocadaI' },
   { nombre: 'La otra estocada y brazo', izq: [145, 140], der: [325, 215], cuerpo: 'estocadaD' },
+  { nombre: 'Guerrera', izq: [180, 180], der: [0, 180], cuerpo: 'estocadaI' },
+  { nombre: 'Guerrera para el otro lado', izq: [180, 0], der: [0, 0], cuerpo: 'estocadaD' },
+  { nombre: 'Patada y avión', izq: [180, 180], der: [0, 0], cuerpo: 'patadaI' },
+  { nombre: 'La otra patada y avión', izq: [180, 180], der: [0, 0], cuerpo: 'patadaD' },
+  { nombre: 'Árbol', izq: [115, 70], der: [65, 110], cuerpo: 'rodillaI' },
+  { nombre: 'Árbol con la otra pierna', izq: [115, 70], der: [65, 110], cuerpo: 'rodillaD' },
+  { nombre: 'Paso y brazos al viento', izq: [125, 120], der: [110, 115], cuerpo: 'pasoI' },
+  { nombre: 'Paso y brazos al viento para el otro lado', izq: [70, 65], der: [55, 60], cuerpo: 'pasoD' },
+  { nombre: 'Marcha y manos juntas', izq: [240, 35], der: [300, 145], cuerpo: 'marchaI' },
+  { nombre: 'La otra marcha y manos juntas', izq: [240, 35], der: [300, 145], cuerpo: 'marchaD' },
+  { nombre: 'Rana', izq: [180, 90], der: [0, 90], cuerpo: 'sentadilla' },
+  { nombre: 'Salto estrella', izq: [145, 145], der: [35, 35], cuerpo: 'saltar' },
 ];
 
 const VISIBLE = 0.5;
